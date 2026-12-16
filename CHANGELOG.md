@@ -3,6 +3,30 @@
 Releases are numbered `<series>.<build>`; the series is `revision` in `pom.xml`. Every release is on the
 [releases page](https://github.com/Edx-X11/RBIScript/releases).
 
+## 0.3
+
+- **Language server**: `rbis lsp` gives editors RBIScript's own errors as you type, completion (keywords,
+  built-ins, module members, enum variants, class members, your own names, system events), hover with
+  signatures and `//` comments, go-to-definition and an outline. The VS Code extension uses it, still with no
+  dependencies; other editors can too (Neovim setup in the guide).
+- **Supervisor strategies**: `:one_for_all` and `:rest_for_one` join `:one_for_one`; handles get `.strategy`,
+  `.running()` and `.wait(timeout:)`.
+- **New system events**: `:usb_added`, `:usb_removed`, `:headset_connected`, `:headset_disconnected` (VIVE,
+  Index, Quest, Pimax, Bigscreen) and `:disk_low`.
+- **`fs.watch`**: a block runs when files are created, changed or deleted, with quick saves counted once.
+- **`hw.usb()`**, and **`hw.vr()`** now works on Windows.
+- **`rbi script`**: the RBIndustries Archive tool runs `.rbis` files, through the new `Main.launch`.
+- **Stores**: each release can publish the extension to Open VSX and the VS Code Marketplace, and `rbiscript-bin`
+  to the AUR, once their secrets are set (see `packaging/README.md`).
+
+### Fixes
+
+- The main script now takes turns with its tasks properly: before, two loops adding to one counter could lose
+  updates. Long loops also hand over fairly, so no task can starve another.
+- `hw.vr()` mistook STM32 gadgets for Pimax headsets and HTC phones for VIVEs.
+- The website now names the new version straight after a release (GitHub's "latest" answer lagged behind).
+- The Arch `PKGBUILD` checks the licence's checksum too, and no longer asks for `usbutils`.
+
 ## 0.2
 
 - **PEG grammars**, Janet-style: `peg { name: capture(digits), space, "bpm" }` with `match`, `test`, `find`,
