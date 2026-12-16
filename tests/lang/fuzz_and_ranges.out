@@ -1,0 +1,5 @@
+[] [] [] [0, 3, 6, 9]
+[5, 4, 3, 2, 1] [8, 4, 0] [10, 9, 8, 7] [2, 3, 4]
+loops over nothing: 0
+true true false
+false false false [1.0, 2.0]

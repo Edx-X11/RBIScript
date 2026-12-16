@@ -118,6 +118,24 @@ public final class Parser {
                 case "import" -> {
                     return importStmt();
                 }
+                case "fuzz" -> { // fuzz "name" (s: String, n: Int) { ... }: run with many made-up values
+                    if ((peek(1).kind() == Kind.STRING || peek(1).kind() == Kind.RAW_STRING) && peek(2).isOp("(")) {
+                        next();
+                        String title = next().text();
+                        expectOp("(");
+                        List<Param> ps = params(")", null);
+                        if (ps.isEmpty()) throw err(k, "A fuzz block needs at least one typed parameter to fill in.", "fuzz \"" + title + "\" (text: String) { ... }");
+                        for (Param p : ps) {
+                            if (p.type() == null) {
+                                throw err(k, "fuzz needs a type for '" + p.name() + "', so it knows what values to make.",
+                                        "fuzz \"" + title + "\" (" + p.name() + ": String) { ... }");
+                            }
+                        }
+                        Block body = block();
+                        return new FnDecl(pos(k), title, List.of(), ps, null, body,
+                                List.of(new Decorator("fuzz", List.of())), null, false, false);
+                    }
+                }
                 case "test", "bench" -> {
                     if ((peek(1).kind() == Kind.STRING || peek(1).kind() == Kind.RAW_STRING) && peek(2).isOp("{")) {
                         next();

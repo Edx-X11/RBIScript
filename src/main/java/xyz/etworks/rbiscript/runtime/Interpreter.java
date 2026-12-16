@@ -48,6 +48,7 @@ public final class Interpreter {
     public final List<RFunction> tests = new ArrayList<>();
     /** bench "name" { } blocks (for rbis test --bench). */
     public final List<RFunction> benches = new ArrayList<>();
+    public final List<RFunction> fuzzes = new ArrayList<>();
 
     static boolean isIdentifier(String s) {
         return s.matches("[A-Za-z_][A-Za-z0-9_]*");
@@ -257,6 +258,10 @@ public final class Interpreter {
                 }
                 if (fn.hasDecorator("bench")) {
                     benches.add(fn);
+                    if (!isIdentifier(d.name())) return null;
+                }
+                if (fn.hasDecorator("fuzz")) {
+                    fuzzes.add(fn);
                     if (!isIdentifier(d.name())) return null;
                 }
                 env.vars.put(d.name(), new Binding(fn, true, null, "fn"));
@@ -748,7 +753,9 @@ public final class Interpreter {
                 if (!(a instanceof Long x) || !(b instanceof Long y)) {
                     throw RbisException.type("Ranges are made of whole numbers, not " + Values.typeName(a) + " and " + Values.typeName(b) + ".");
                 }
-                return new RRange(x, y, r.inclusive(), y >= x ? 1 : -1);
+                // ranges count up, and are empty when the end comes first (so for i in 1..<len(xs) is safe on
+                // an empty list); count down with (1..10).reversed() or 10.down_to(1)
+                return new RRange(x, y, r.inclusive(), 1);
             }
             case StructLit s -> {
                 Object type = lookup(s.name(), env, s.pos());

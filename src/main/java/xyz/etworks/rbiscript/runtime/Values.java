@@ -161,6 +161,7 @@ public final class Values {
     }
 
     public static boolean equal(Object a, Object b) {
+        if (a instanceof Double x && x.isNaN()) return false; // NaN equals nothing, itself included
         if (a == b) return true;
         if (a == null || b == null) return false;
         if (a instanceof BigDecimal || b instanceof BigDecimal) {
@@ -171,6 +172,7 @@ public final class Values {
         }
         if (a instanceof Long x && b instanceof Double y) return x.doubleValue() == y;
         if (a instanceof Double x && b instanceof Long y) return x == y.doubleValue();
+        if (a instanceof Double x && b instanceof Double y) return x.doubleValue() == y.doubleValue(); // 0.0 == -0.0; NaN != NaN
         if (a instanceof List<?> x && b instanceof List<?> y) return deepEquals(x, y);
         if (a instanceof Tuple x && b instanceof Tuple y) return deepEquals(x.items(), y.items());
         if (a instanceof Quantity x && b instanceof Quantity y) {

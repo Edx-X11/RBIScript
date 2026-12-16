@@ -48,17 +48,26 @@ public final class Ops {
             case "!=" -> {
                 return !Values.equal(a, b);
             }
-            case "<" -> {
-                return Values.compare(a, b) < 0;
-            }
-            case ">" -> {
-                return Values.compare(a, b) > 0;
-            }
-            case "<=" -> {
-                return Values.compare(a, b) <= 0;
-            }
-            case ">=" -> {
-                return Values.compare(a, b) >= 0;
+            case "<", ">", "<=", ">=" -> {
+                // plain numbers compare the way maths does: 0.0 and -0.0 are equal, and NaN is never bigger,
+                // smaller or equal (sorting still puts them in one fixed order)
+                if ((a instanceof Double || b instanceof Double) && (a instanceof Long || a instanceof Double)
+                        && (b instanceof Long || b instanceof Double)) {
+                    double x = Values.toDouble(a), y = Values.toDouble(b);
+                    return switch (op) {
+                        case "<" -> x < y;
+                        case ">" -> x > y;
+                        case "<=" -> x <= y;
+                        default -> x >= y;
+                    };
+                }
+                int c = Values.compare(a, b);
+                return switch (op) {
+                    case "<" -> c < 0;
+                    case ">" -> c > 0;
+                    case "<=" -> c <= 0;
+                    default -> c >= 0;
+                };
             }
             case "in" -> {
                 return Methods.contains(in, b, a);

@@ -329,9 +329,13 @@ final class Builtin {
                 for (long i = 0; i < count; i++) in.call(f, i);
                 return null;
             });
-            case "upto", "up_to" -> fn(name, a -> {
-                RCallable f = a.fnArg(1);
-                for (long i = Types.toLong(n); i <= a.integer(0); i++) in.call(f, i);
+            // 1.up_to(5) and 10.down_to(1) are ranges; with a block (Ruby-style) they run it for each number
+            case "upto", "up_to", "downto", "down_to" -> fn(name, a -> {
+                boolean down = name.startsWith("down");
+                RRange r = new RRange(Types.toLong(n), a.integer(0), true, down ? -1 : 1);
+                RCallable f = a.block != null ? a.block : a.size() > 1 ? a.fnArg(1) : null;
+                if (f == null) return r;
+                for (Object i : r) in.call(f, i);
                 return null;
             });
             case "abs" -> fn("abs", a -> n instanceof Long l ? (Object) Math.abs(l) : n instanceof BigDecimal d ? d.abs() : (Object) Math.abs(Values.toDouble(n)));
@@ -763,14 +767,19 @@ final class Builtin {
             case "step", "by" -> fn(name, a -> {
                 long st = a.integer(0);
                 if (st == 0) throw RbisException.value("A range's step can't be 0.");
-                return new RRange(r.from(), r.to(), r.inclusive(), r.to() >= r.from() ? Math.abs(st) : -Math.abs(st));
+                return new RRange(r.from(), r.to(), r.inclusive(), r.step() < 0 ? -Math.abs(st) : st);
+            });
+            case "reversed", "reverse" -> fn(name, a -> { // (1..5).reversed() counts 5, 4, 3, 2, 1
+                if (r.size() == 0) return new RRange(r.from(), r.from(), false, 1);
+                long lastValue = r.from() + (r.size() - 1) * r.step();
+                return new RRange(lastValue, r.from(), true, -r.step());
             });
             case "contains" -> fn(name, a -> a.get(0) instanceof Long l && r.contains(l));
             case "to_list", "list" -> fn(name, a -> Methods.toList(in, r, "to_list"));
             case "length", "len", "size", "count" -> name.equals("length") ? (Object) r.size() : fn(name, a -> r.size());
             case "start", "from" -> r.from();
             case "end", "to" -> r.to();
-            case "map", "filter", "where", "select", "each", "for_each", "sum", "reduce", "any", "all", "reversed", "join", "take" ->
+            case "map", "filter", "where", "select", "each", "for_each", "sum", "reduce", "any", "all", "join", "take" ->
                     list(in, Methods.toList(in, r, name), name);
             default -> Methods.NONE;
         };
