@@ -5,7 +5,7 @@
 #  3. the code rbis makes is byte for byte what GNU as and ld make from the same assembly (when they're installed)
 #  4. a Limine kernel ELF with the right shape: higher half, two segments, Limine's request markers
 set -e
-jar="${1:-target/rbis.jar}"
+jar="$(cd "$(dirname "${1:-target/rbis.jar}")" && pwd)/$(basename "${1:-target/rbis.jar}")"
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$here/../.."
 work="$(mktemp -d)"

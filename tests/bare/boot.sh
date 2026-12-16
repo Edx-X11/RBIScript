@@ -4,7 +4,7 @@
 # swapped in afterwards is refused because it no longer matches the hash in the config.
 # Needs: qemu-system-x86_64, xorriso, OVMF, mtools, sbsigntool, openssl, and Limine's files in $LIMINE_DIR.
 set -e
-jar="${1:-target/rbis.jar}"
+jar="$(cd "$(dirname "${1:-target/rbis.jar}")" && pwd)/$(basename "${1:-target/rbis.jar}")"
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$here/../.."
 work="$(mktemp -d)"
