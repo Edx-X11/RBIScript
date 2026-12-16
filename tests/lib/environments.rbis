@@ -1,0 +1,28 @@
+// with env(...): programs found (or installed), variables, PATH and folder set for a block, and put back after.
+let root = fs.temp(dir: true)
+let work = root / "work"
+fs.mkdir(work)
+
+print(env(packages: ["java", {rg: "ripgrep"}], pure: true))
+print(env.missing(packages: ["java", "definitely-not-a-program-rbis"]))
+print(env.which("java") != nil)
+
+let before = sys.cwd()
+with env(packages: ["java"], vars: {RBIS_GREETING: "hiya"}, dir: work, path: [root]) {
+    print($RBIS_GREETING, sys.cwd() == work, env.get("PATH").starts_with(root.to_string()))
+    print(`java -version`.ok)
+}
+print(env.get("RBIS_GREETING", "gone"), sys.cwd() == before)
+
+with env(packages: ["java"], pure: true) {
+    print("java runs:", `java -version`.ok)
+    try { `git --version` } catch (CapabilityError e) { print("others don't:", e.message.contains("may not run git")) }
+}
+
+try {
+    with env(packages: ["definitely-not-a-program-rbis"], install: false) { print("ran") }
+} catch (EnvError e) { print(e.message) }
+try { with env(dir: root / "nope") { } } catch (FileNotFound e) { print("no such folder") }
+try { env("x") } catch (TypeError e) { print(e.message.contains("named settings")) }
+try { env(packgaes: []) } catch (ValueError e) { print(e.message) }
+fs.delete(root, recursive: true)

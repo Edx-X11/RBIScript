@@ -78,6 +78,7 @@ public final class Modules {
         std.put("net", net);
         std.put("rules", xyz.etworks.rbiscript.runtime.Rules.module(in));
         std.put("ui", ui(in));
+        std.put("cap", Cap.module(in));
         std.put("ai", Ai.module(in)); // off until a script turns it on (see Ai)
 
         Env g = in.globals;
@@ -130,7 +131,8 @@ public final class Modules {
     }
 
     static RModule env(Interpreter in) {
-        RModule m = new RModule("env", "environment variables (also $NAME)");
+        RModule m = new RModule("env", "environment variables (also $NAME), and env(packages: [...]) for with");
+        Environments.addTo(in, m);
         m.fn("get", a -> {
             Caps.env(a.str(0));
             Object v = in.getenv(a.str(0));

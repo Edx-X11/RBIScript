@@ -125,6 +125,17 @@ public sealed interface Node {
     record With(Pos pos, Node value, Block body) implements Node {
     }
 
+    /**
+     * {@code platform Cli(read: [...], run: [...]) { fn say(text) { ... } }}: the effects an app may use (from Roc).
+     * Its settings limit the platform itself; its functions are all an app gets.
+     */
+    record Platform(Pos pos, String name, List<Arg> args, Block body) implements Node {
+    }
+
+    /** {@code app "name" uses Cli, Files { ... }}: runs with no access of its own, only its platforms' functions. */
+    record App(Pos pos, String name, List<Node> platforms, Block body) implements Node {
+    }
+
     /** A bare word inside a quoted block. */
     record WordLit(Pos pos, String name) implements Node {
     }

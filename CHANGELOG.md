@@ -3,6 +3,19 @@
 Releases are numbered `<series>.<build>`; the series is `revision` in `pom.xml`. Every release is on the
 [releases page](https://github.com/Edx-X11/RBIScript/releases).
 
+## 0.9
+
+- **`with env(packages: [...], vars:, path:, dir:, pure:)`** (from Nix): programs a block needs are found, or
+  installed with the package manager after asking; variables, PATH and folder are set for the block and put back.
+  `pure: true` lets only the listed programs run. Packages can be named per manager. `EnvError`s say what to install.
+- **Capability values**: `cap.read(path)`, `cap.write(path)`, `cap.run("git")`, `cap.net("host")` hand one right to
+  code as a value, which works even inside `with caps()`. `narrow` and `read_only` make smaller ones; you can't make
+  one for what you can't do; `cap<Read, "/var/health">` types ask for one.
+- **Platforms and apps** (from Roc): `platform Notes(read: [...]) { fn ... }` and `app "todo" uses Notes { }`. An app
+  has no access of its own and none of the script's names; platform functions run with the platform's limits.
+  New example: `examples/platform-app.rbis`.
+- That finishes the ideas list, apart from the parts that need a native target.
+
 ## 0.8
 
 - **Capabilities**: `rbis --sandbox file.rbis` runs a script with no file, command, network or environment access,

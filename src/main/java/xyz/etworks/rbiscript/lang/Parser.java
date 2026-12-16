@@ -111,6 +111,24 @@ public final class Parser {
                         return new With(pos(w), value, block());
                     }
                 }
+                case "platform" -> {
+                    if (peek(1).kind() == Kind.IDENT && (peek(2).isOp("{") || peek(2).isOp("("))) {
+                        Token kw = next();
+                        String name = ident("the platform's name");
+                        List<Arg> args = peek().isOp("(") ? callArgs() : List.of();
+                        for (Arg a : args) {
+                            if (a.name() == null) {
+                                throw err(kw, "A platform's settings are named, like platform " + name + "(read: [p\"~/notes\"]).",
+                                        "Settings: read, write, run, net, env (what the platform itself may touch).");
+                            }
+                        }
+                        skipNewlines();
+                        return new Platform(pos(kw), name, args, block());
+                    }
+                }
+                case "app" -> {
+                    if (peek(1).kind() == Kind.STRING && peek(2).isWord("uses") || peek(1).isWord("uses")) return appRest(next());
+                }
                 case "dialect" -> {
                     if (peek(1).kind() == Kind.IDENT && (peek(2).isOp("{") || peek(2).kind() == Kind.NEWLINE)) return dialectDecl();
                 }
@@ -938,6 +956,24 @@ public final class Parser {
             quotedDepth--;
             noBlock = saveBlock;
         }
+    }
+
+    /** After the word app: ["name"] uses P1, P2 { ... } */
+    private Node appRest(Token kw) {
+        String name = peek().kind() == Kind.STRING ? next().text() : "app";
+        next(); // uses
+        List<Node> platforms = new ArrayList<>();
+        boolean save = noBlock;
+        noBlock = true;
+        platforms.add(postfix());
+        while (peek().isOp(",")) {
+            next();
+            platforms.add(postfix());
+        }
+        noBlock = save;
+        skipNewlines();
+        if (!peek().isOp("{")) throw err(peek(), "Expected the app's block { ... } after its platforms.", null);
+        return new App(pos(kw), name, platforms, block());
     }
 
     private Node dialectDecl() {
@@ -1825,6 +1861,9 @@ public final class Parser {
             }
             case "select" -> {
                 if (isQueryAhead()) return query(at);
+            }
+            case "app" -> { // let r = app "name" uses P { ... }
+                if (peek().kind() == Kind.STRING && peek(1).isWord("uses") || peek().isWord("uses")) return appRest(k);
             }
             case "pre" -> {
                 if (peek().isOp("(") && peek(1).kind() == Kind.IDENT && (peek(2).isOp(")") || peek(2).isOp(","))) {

@@ -483,6 +483,8 @@ public final class LanguageServer {
                 Map.entry("service", "Code that runs in the background: `service Name(start: :login) { }`. `rbis service install file.rbis` makes it a systemd unit, Windows scheduled task or LaunchAgent."),
                 Map.entry("grain", "One object per id that takes one call at a time: `grain Wallet { }`, then `Wallet.get(\"maddie\")`. With `@persist` its fields are kept between runs."),
                 Map.entry("dialect", "A little language for `#[ ]` blocks (from Rebol): `dialect Lights { on (room: Word) => ... }`, then `Lights #[on kitchen]`. Phrases are words and `(slot: Type)`s; `?` makes a part optional, `...` takes several."),
+                Map.entry("platform", "The only way an `app` reaches the world (from Roc): `platform Notes(read: [p\"~/notes\"]) { fn today() => ... }`. Its settings limit the platform itself; its functions (not `_names`) are all an app gets."),
+                Map.entry("app", "Runs with no access of its own and none of the script's names: `app \"todo\" uses Notes, Console { say(today()) }`."),
                 Map.entry("with", "Runs a block with limits: `with caps(read: [p\"~/notes\"], run: [\"git\"]) { ... }`. The block, and the tasks, timers and functions it makes, can touch only what's listed."),
                 Map.entry("select", "A query: `select p.name from p in people where p.age >= 18 order by p.age desc limit 3`. Also `group by key into g`, `having`, `offset` and `select distinct`."),
                 Map.entry("rule", "Runs when its condition turns true: `rule \"low health\" when player.hp < 20 { ... }`. The `rules` module lists them and switches them off and on."),
@@ -587,6 +589,7 @@ public final class LanguageServer {
                 case "fn" -> 12;
                 case "method" -> 6;
                 case "class", "behavior", "view", "script", "supervisor", "service", "grain", "dialect" -> 5;
+                case "platform" -> 2;
                 case "struct" -> 23;
                 case "enum" -> 10;
                 case "interface" -> 11;
@@ -719,6 +722,7 @@ public final class LanguageServer {
                 case Node.Supervisor s -> make("supervisor", s.name(), "supervisor " + s.name(), s.pos());
                 case Node.Service s -> make("service", s.name(), "service " + s.name(), s.pos());
                 case Node.Dialect di -> make("dialect", di.name(), "dialect " + di.name(), di.pos());
+                case Node.Platform pl -> make("platform", pl.name(), "platform " + pl.name(), pl.pos());
                 case Node.Rule ru -> make("rule", ru.name(), "rule \"" + ru.name() + "\" when ...", ru.pos());
                 default -> null;
             };

@@ -48,6 +48,7 @@ jobs:
           java -jar target/rbis.jar --no-color examples/parse-logs.rbis
           java -jar target/rbis.jar --no-color examples/package-report.rbis
           java -jar target/rbis.jar --no-color examples/firewall.rbis
+          java -jar target/rbis.jar --no-color examples/platform-app.rbis
       - name: Check what the ai module sends (to a fake Anthropic and OpenAI server)
         if: runner.os == 'Linux'
         run: python3 tests/ai/check_ai.py java -jar target/rbis.jar

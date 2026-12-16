@@ -1,0 +1,48 @@
+// Capability values: hand code the right to do one thing, even inside with caps() { }.
+let root = fs.temp(dir: true)
+fs.write(root / "notes" / "a.txt", "note a")
+fs.write(root / "notes" / "sub" / "b.txt", "deep")
+fs.write(root / "secret" / "s.txt", "pw")
+
+fn tryit(label: String, f) {
+    try { print(label, "->", f()) } catch (CapabilityError e) { print(label, "-> no") }
+}
+
+fn index(notes: cap<Read>) {
+    tryit("read through the cap", () => notes.read("a.txt"))
+    tryit("list through the cap", () => notes.list().len())
+    tryit("climb out with ..", () => notes.read("../secret/s.txt"))
+    tryit("plain fs", () => fs.read(root / "notes" / "a.txt"))
+    tryit("write with a read cap", () => notes.write("x.txt", "no"))
+    tryit("narrowed", () => notes.narrow("sub").read("b.txt"))
+    tryit("narrow can't widen", () => notes.narrow(".."))
+    tryit("make one here", () => cap.read(root))
+    return "done"
+}
+
+let notes = cap.read(root / "notes")
+print(notes.kind, notes.path == root / "notes", notes is Cap)
+with caps() {
+    print(index(notes))
+}
+
+let w = cap.write(root / "notes")
+with caps() {
+    w.write("new.txt", "made")
+    print(w.read("new.txt"), w.read_only().kind)
+}
+
+fn needs_write(d: cap<Write>) => "got write"
+fn needs_notes(d: cap<Read, "/somewhere/else">) => "wrong"
+try { needs_write(notes) } catch (TypeError e) { print("a read cap isn't a write cap") }
+print(needs_write(w))
+try { needs_notes(notes) } catch (TypeError e) { print("a cap for another folder doesn't fit") }
+
+let java = cap.run("java")
+with caps() { print("run cap:", java.run("-version").ok) }
+try { cap.run("java -version") } catch (ValueError e) { print("cap.run takes a name") }
+
+let gh = cap.net("api.github.com")
+with caps() { tryit("net cap, other host", () => gh.get("https://example.com/")) }
+with caps() { tryit("can't make caps without the right", () => cap.net("example.com")) }
+fs.delete(root, recursive: true)

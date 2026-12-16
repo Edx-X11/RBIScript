@@ -1,0 +1,38 @@
+// Roc-style platforms: an app reaches the world only through its platforms' functions.
+let root = fs.temp(dir: true)
+fs.write(root / "notes" / "today.md", "buy milk")
+let outside = "a value from the script"
+let key = cap.read(root)
+
+platform Notes(read: [root / "notes"]) {
+    let folder = root / "notes"
+    fn today() => fs.read(folder / "today.md")
+    fn peek_elsewhere() => fs.exists(root)          // outside the platform's own limits
+    fn each_line(f) { for l in today().lines() { f(l) } }
+    fn _helper() => "hidden"
+}
+platform Console {
+    fn say(text) { print("[console]", text) }
+}
+print(Notes, Notes.offers, Notes.name)
+
+let result = app "todo" uses Notes, Console {
+    say("today: " + today())
+    each_line(l => say("line: " + l))
+    try { fs.read(root / "notes" / "today.md") } catch (NameError e) { say("the script's names are out of reach") }
+    try { fs.read(p".") } catch (CapabilityError e) { say("no files of its own") }
+    try { peek_elsewhere() } catch (CapabilityError e) { say("the platform keeps to its own limits") }
+    try { print(outside) } catch (NameError e) { say("nothing from outside") }
+    try { print(key) } catch (NameError e) { say("not even capabilities lying around") }
+    try { _helper() } catch (NameError e) { say("_helpers stay inside") }
+    try { `java -version` } catch (CapabilityError e) { say("no commands") }
+    each_line(l => {
+        try { fs.read(p".") } catch (CapabilityError e) { say("a callback stays the app's") }
+    })
+    "finished"
+}
+print(result)
+try { app uses outside { } } catch (TypeError e) { print(e.message.contains("isn't a platform")) }
+platform Clash { fn say(x) => x }
+try { app uses Console, Clash { } } catch (NameError e) { print(e.message) }
+fs.delete(root, recursive: true)

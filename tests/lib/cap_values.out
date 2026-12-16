@@ -1,0 +1,18 @@
+:read true true
+read through the cap -> note a
+list through the cap -> 2
+climb out with .. -> no
+plain fs -> no
+write with a read cap -> no
+narrowed -> deep
+narrow can't widen -> no
+make one here -> no
+done
+made :read
+a read cap isn't a write cap
+got write
+a cap for another folder doesn't fit
+run cap: true
+cap.run takes a name
+net cap, other host -> no
+can't make caps without the right -> no
