@@ -176,6 +176,57 @@ let w = fs.watch(p"~/Documents/notes", recursive: true) { |change|
 }
 ```
 
+## Services
+
+A `service` block is code that runs in the background. `rbis service install` turns each one into a real
+service: a systemd unit on Linux, a scheduled task on Windows, a LaunchAgent on macOS.
+
+```rbis
+import rbi.crate
+
+service BatteryGuard(description: "Power saving when the cable comes out", restart: :always) {
+    events.on(:power_cable_unplugged) { $ powerprofilesctl set power-saver }
+    events.on(:power_cable_plugged) { $ powerprofilesctl set balanced }
+}
+
+service NightlyBackup(start: at("02:30"), after: :network) {
+    crate.pack(p"~/Documents", p"/mnt/backup/docs-{time.today()}.rbicrate")
+}
+
+service HeadsetHelper(start: usb(vendor: "28de")) {        // Linux: starts when a Valve headset is plugged in
+    $ steam steam://rungameid/250820
+}
+```
+
+| Setting | |
+| --- | --- |
+| `start` | `:login` (the default), `:boot` (a system service), `every(15.min)`, `at("07:30")`, or `usb(vendor: "28de", product: "2000")` (Linux; a udev rule) |
+| `restart` | `:on_failure` (the default), `:always` or `:never` |
+| `after` | `:network`: wait for the network first |
+| `description`, `env`, `args` | what the service manager shows; environment variables (a table); words for `sys.args` |
+
+```text
+rbis service show backup.rbis            the files it would write (--for windows|macos|linux)
+rbis service install backup.rbis         install and start (--dry-run to see each step; --system for root)
+rbis service list                        what rbis installed, and whether it's running
+rbis service status NightlyBackup        logs NightlyBackup [--follow]    start | stop | restart NightlyBackup
+rbis service remove backup.rbis
+```
+
+The service runs `rbis --service Name file.rbis`, so only that block's code runs (the rest of the file, its
+functions and imports, is there for it to use). Run the file directly and every service block runs where it's
+written, in the foreground, so you can try it first. `sys.service()` is the name of the service that's running.
+
+- **Linux**: user units in `~/.config/systemd/user` (they run while you're logged in; `loginctl enable-linger` keeps
+  them running when you're not), or system units with `--system` and `sudo`. `every` and `at` add a `.timer`.
+  Logs go to the journal (`rbis service logs`). A udev rule needs root, so rbis prints the `sudo` command for it.
+- **Windows**: a scheduled task under *RBIScript* in Task Scheduler that runs as you, hidden, restarted when it
+  fails. Output goes to `%LOCALAPPDATA%\RBIScript\logs`. A USB start isn't possible there: start at log-on and
+  use `events.on(:usb_added)` or `:headset_connected` instead.
+- **macOS**: a LaunchAgent in `~/Library/LaunchAgents`, with logs in `~/Library/Logs/RBIScript`.
+
+`sys.services.render(file, for: :windows)` gives the files as a table (path → text), for checking them in a test.
+
 ## sys
 
 `sys.os` (`"linux"`, `"windows"`, `"macos"`), `sys.arch`, `sys.args`, `sys.user`, `sys.home`, `sys.pid`,

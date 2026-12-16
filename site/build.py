@@ -2,7 +2,7 @@
 """
 Builds the RBIScript website (GitHub Pages) into _site/.
 
-  python3 site/build.py [--release release.json] [--tour tour.txt] [--out _site]
+  python3 site/build.py [--release release.json] [--tour tour.txt] [--window counter.png] [--out _site]
 
 --release  GitHub's JSON for the latest release (optional; without it the page says the first release is coming)
 --tour     the output of `rbis --no-color examples/tour.rbis` (optional; shown on the home page as real output)
@@ -51,7 +51,7 @@ WIKI_LINKS["Home"] = "index.html"
 
 KEYWORDS = set("""if else unless match for in while loop break continue return try catch finally throw defer using
 after spawn await expect on send""".split())
-DECL = set("""let var const fn class struct enum interface impl type behavior view state script supervisor peg init body import as is
+DECL = set("""let var const fn class struct enum interface impl type behavior view state script supervisor service fuzz peg init body import as is
 implements extends static pub priv readonly mut unsafe coroutine chan test bench new and or not timeout""".split())
 TYPES = set("""Int Float String Bool List Map Table Any Void Symbol Path Fn Tuple Range Dec int float string str bool
 list map table any void dec u8 u16 u32 u64 i8 i16 i32 i64 f32 f64""".split())
@@ -243,8 +243,12 @@ FEATURES = [
      "<code>script</code>s woken by timers and power or network events, and class states."),
     ("Parsing without regex soup", "Janet-style <code>peg { }</code> grammars with named captures read like the "
      "text they match."),
-    ("Small and tested", "One <code>rbis.jar</code>, no dependencies, Java 21. <code>rbis test</code> and "
-     "<code>test \"...\" { }</code> blocks are built in."),
+    ("Small and tested", "One <code>rbis.jar</code>, no dependencies, Java 21. <code>rbis test</code>, "
+     "<code>test</code> blocks and <code>fuzz</code> blocks that shrink what breaks them are built in."),
+    ("Installs itself as a service", "A <code>service</code> block becomes a systemd unit (or a udev rule for a USB "
+     "device), a Windows scheduled task or a macOS LaunchAgent with <code>rbis service install</code>."),
+    ("Views in real windows", "SwiftUI-style <code>view</code>s open as E_DX Rose windows with <code>show()</code>, "
+     "or draw to a PNG with <code>snapshot()</code>, no screen needed."),
 ]
 
 HERO_CODE = '''#!/usr/bin/env rbis
@@ -297,6 +301,11 @@ let cfg = read_config("app.json") or { Config.default() }'''),
     status: "[" + capture(word) + "]"
 }
 sensor.match("78 bpm [resting]").status   // "resting"'''),
+    ("A service that installs itself", '''service NightlyBackup(start: at("02:30"), after: :network) {
+    crate.pack(p"~/Documents", p"/mnt/backup/docs.rbicrate")
+}
+// rbis service install backup.rbis
+// a systemd timer, a scheduled task or a LaunchAgent'''),
     ("A script that wakes on events", '''script BatteryWatcher {
     on init {
         self.register_event(:power_cable_unplugged)
@@ -308,7 +317,7 @@ sensor.match("78 bpm [resting]").status   // "resting"'''),
 ]
 
 
-def home(rel: dict | None, tour: str | None) -> str:
+def home(rel: dict | None, tour: str | None, window: bool = False) -> str:
     if rel and rel.get("tag_name"):
         version = rel["tag_name"].lstrip("v")
         download = f'<a class="btn ghost" href="{RELEASES}/latest">Download {esc(version)}</a>'
@@ -325,6 +334,14 @@ def home(rel: dict | None, tour: str | None) -> str:
   <h2 id="tour">Real output</h2>
   <p class="lede">This is <code>examples/tour.rbis</code>, run by the build that made this page.</p>
   <div class="term"><div class="term-bar"><i></i><i></i><i></i><span>rbis examples/tour.rbis</span></div><pre>{esc(tour.strip())}</pre></div>
+</section>"""
+    if window:
+        tour_html += """
+<section class="band" aria-labelledby="window">
+  <h2 id="window">A view, drawn</h2>
+  <p class="lede">This is <code>examples/counter-window.rbis</code>, drawn by the build that made this page with
+  <code>snapshot()</code>. With a screen, <code>show()</code> opens it as a window you can click.</p>
+  <img class="shot" src="counter.png" width="460" alt="The sheep counter view: a title, a card showing 10 sheep with a progress bar, a night mode toggle and three buttons, in dark E_DX Rose colours.">
 </section>"""
     return f"""
 <section class="hero">
@@ -394,6 +411,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--release")
     ap.add_argument("--tour")
+    ap.add_argument("--window", help="a PNG of examples/counter-window.rbis (rbis examples/counter-window.rbis --picture)")
     ap.add_argument("--out", default="_site")
     args = ap.parse_args()
     rel = None
@@ -413,7 +431,10 @@ def main() -> None:
     (out / "CNAME").write_text("script.etworks.xyz\n", encoding="utf-8")
     (out / ".nojekyll").write_text("", encoding="utf-8")
 
-    (out / "index.html").write_text(page("Home", home(rel, tour), "index.html",
+    window = bool(args.window and Path(args.window).exists())
+    if window:
+        shutil.copy(args.window, out / "counter.png")
+    (out / "index.html").write_text(page("Home", home(rel, tour, window), "index.html",
         "RBIScript is a free scripting language for installers, system tools and automation: Python's ease, C# and Java's "
         "structure, safe shell commands, and .rbicrate, weather and E_DX Rose built in.", jsonld(rel)), encoding="utf-8")
     for md_file, page_name, title, desc in GUIDE:

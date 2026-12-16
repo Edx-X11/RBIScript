@@ -478,6 +478,8 @@ public final class LanguageServer {
                 Map.entry("after", "Runs code later without waiting: `after 5.sec => ...`."),
                 Map.entry("supervisor", "Restarts failed tasks: strategy `:one_for_one`, `:one_for_all` or `:rest_for_one`."),
                 Map.entry("script", "A Papyrus-style script with `on init`, timers and `on event(:name)`."),
+                Map.entry("service", "Code that runs in the background: `service Name(start: :login) { }`. `rbis service install file.rbis` makes it a systemd unit, Windows scheduled task or LaunchAgent."),
+                Map.entry("fuzz", "A test RBIScript fills in: `fuzz \"name\" (text: String) { }` runs with many made-up values and shrinks any failure."),
                 Map.entry("peg", "A Janet-style grammar: `peg { n: capture(digits), \"bpm\" }`."),
                 Map.entry("expect", "Answers an interactive command's prompts: `expect $ cmd { on \"?\" => send \"y\\n\" }`."),
                 Map.entry("import", "Uses a module or file: `import rbi.rose`, `import \"helpers.rbis\"`."),
@@ -576,7 +578,7 @@ public final class LanguageServer {
             return switch (kind) {
                 case "fn" -> 12;
                 case "method" -> 6;
-                case "class", "behavior", "view", "script", "supervisor" -> 5;
+                case "class", "behavior", "view", "script", "supervisor", "service" -> 5;
                 case "struct" -> 23;
                 case "enum" -> 10;
                 case "interface" -> 11;
@@ -706,6 +708,7 @@ public final class LanguageServer {
                 case Node.InterfaceDecl i -> make("interface", i.name(), "interface " + i.name(), i.pos());
                 case Node.TypeAlias t -> make("type", t.name(), "type " + t.name() + " = " + t.type(), t.pos());
                 case Node.Supervisor s -> make("supervisor", s.name(), "supervisor " + s.name(), s.pos());
+                case Node.Service s -> make("service", s.name(), "service " + s.name(), s.pos());
                 default -> null;
             };
             if (d == null) return null;

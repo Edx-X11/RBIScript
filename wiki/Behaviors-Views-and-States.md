@@ -159,10 +159,28 @@ monitor.render()                      // draws it in the terminal
 monitor.press("Log Workout")          // runs the button, draws it again
 ```
 
-Pieces: `VStack`, `HStack`, `ZStack`, `Group`, `Section`, `Text`, `Label`, `Button`, `Toggle`, `ProgressBar`,
-`Image`, `Spacer` and `Divider`. Modifiers: `.color(:red)` (any E_DX Rose name or `"#hex"`), `.bold()`,
-`.padding()` and friends. In `rbis`, views are drawn as text, which makes them easy to test (`press` returns
-the new drawing). A graphical renderer for RBI OS apps is on the roadmap.
+Pieces: `VStack`, `HStack`, `ZStack`, `Group`, `Section(title: "NOW")`, `Text`, `Label`, `Button`,
+`Toggle("Alerts", is_on: alerts) { |on| alerts = on }`, `ProgressBar(value, total: 100)`, `Image("photo.png")`,
+`Spacer` and `Divider`. Modifiers: `.color(:red)` (any E_DX Rose name or `"#hex"`), `.background(:night)`,
+`.font(:title)` (`:large_title :title :title2 :headline :subheadline :body :caption :mono`, or a size),
+`.bold()`, `.italic()`, `.dim()`, `.padding(12)`, `.width(200)`, `.align(:center)`. Stacks take `spacing:` and
+`alignment:`.
+
+### In a window
+
+```rbis
+let monitor = HeartRateMonitor()
+monitor.show(title: "Heart Rate", width: 440)       // a real window, in E_DX Rose
+monitor.snapshot("monitor.png", width: 440, scale: 2, theme: :light)   // a picture; no screen needed
+```
+
+`show()` opens the view in a window of its own: buttons and toggles work, it redraws by itself when its `@state`
+changes, and the program keeps running until the window is closed (or `.close()` on what `show()` returns).
+`theme: :light` gives the light look. `snapshot()` draws the same thing to a PNG, which works anywhere, including
+servers and tests, and `layout(width: 440)` says where each piece lands (for tests that check the arrangement).
+
+Views also draw as text in the terminal: `render()` prints the view, and `press("Label")` runs a button or flips a
+toggle, then gives the new drawing. That makes them easy to test.
 
 ## States (ideas from WitcherScript)
 

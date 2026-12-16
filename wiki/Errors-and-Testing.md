@@ -117,3 +117,36 @@ $ rbis test
 
 `test` and `bench` blocks don't run during a normal `rbis file.rbis`. `rbis test --bench` also runs each `bench`
 block for about a second and reports the time per run. A `name.args` file gives the script command-line arguments.
+
+## Fuzzing
+
+A `fuzz` block is a test that RBIScript fills in for you: it runs the block with lots of made-up values for its
+parameters, leaning on the ones that break code (empty text, emoji, quotes, braces, `0`, `-1`, the biggest whole
+number, `NaN`). When a case fails, it makes the values as small as it can while the block still fails, so the report
+shows the simplest input that breaks it.
+
+```rbis
+fn slug(text: String): String => text.lower().replace(" ", "-")
+
+fuzz "slugs never start with a dash" (text: String) {
+    assert(!slug(text).starts_with("-"))
+}
+
+fuzz "clamp stays in range" (n: Int, lo: Int in 0..10) {
+    assert(lo <= math.clamp(n, lo, lo + 5) <= lo + 5)
+}
+```
+
+```text
+✗   slugs.rbis › fuzz slugs never start with a dash
+    failed on case 19 with:
+      text = " "
+    (made smaller from: text = "  padded  ")
+    AssertError: assertion failed
+    Run it again with: rbis test slugs.rbis --seed 3459484271
+```
+
+Every parameter needs a type: `Int`, `Float`, `Dec`, `String`, `Bool`, `List<T>`, `Map<String, T>`, `T?`, unions
+(`Int | String`), literal types (`"a" | "b"`), ranges (`Int in 0..10`), tuples and units (`Int<bpm>`). `rbis test`
+runs each fuzz block 100 times; `rbis test --fuzz 10000` runs more. The values come from a seed, the same each run,
+so CI is steady and a failure can be repeated with `--seed`.

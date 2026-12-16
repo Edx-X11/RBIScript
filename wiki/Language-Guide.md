@@ -146,6 +146,13 @@ out once.
 Slices take any of start, end and step: `xs[1:3]`, `xs[2:]`, `xs[:-1]`, `xs[::2]` (every other item) and
 `xs[::-1]` (reversed). They work on lists, tuples and strings.
 
+Ranges count up: `1..5` is 1 to 5, `0..<5` is 0 to 4, and a range whose end comes first is empty, so
+`for i in 1..<len(xs)` is safe on an empty list. To count down, say so: `(1..5).reversed()`, `5.down_to(1)` or
+`(10..1).step(-3)`. `range(a, b, step)` works like Python's.
+
+Numbers compare the way maths does: `0.0 == -0.0`, and `NaN` isn't equal to, smaller or bigger than anything,
+itself included (sorting still puts it in one fixed place).
+
 ## Collections
 
 Lists have the methods you'd expect, plus C# LINQ names:
@@ -337,7 +344,8 @@ bpm + steps            // TypeError: Can't add <steps> to <bpm>.
 var heart: Int<bpm> = 60    // a plain number takes the unit
 ```
 
-Time units: `ms sec min hr day frames` (60 frames a second).
+Time units: `ms sec min hr day week frames` (60 frames a second), and spelled out: `2.seconds`, `30.minutes`,
+`1.hour`, `3.days`.
 
 ## Exact decimals
 
