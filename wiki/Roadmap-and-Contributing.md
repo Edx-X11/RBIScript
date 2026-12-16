@@ -7,9 +7,10 @@
   placeholders, comprehensions, `|>` pipelines, tuples, unpacking, Lua tables, symbols, units, exact decimals,
   `defer`, `using`, imports of modules and files
 - Shell: `$` lines, backticks, safe quoting, `expect`, packages (pacman/AUR and others), hardware, processes, `@sysfs`
-- Concurrency: `spawn`/`await`, channels, coroutines, `after`
+- Concurrency: `spawn`/`await`, channels, coroutines, `after`, all taking fair turns
 - Udon-inspired behaviors (events by name, `@synced` + `sync()`, ownership), Papyrus-style `script`s with timers and
-  system events, Erlang-style `supervisor`s, text-drawn views, class `state`s, `@wrap`
+  system events (power, network, USB, VR headsets, disk space), Erlang-style `supervisor`s with three
+  strategies, `fs.watch`, text-drawn views, class `state`s, `@wrap`
 - Janet-style `peg { }` grammars
 - RBI modules: rose, crate (.rbicrate v1.0), weather, baafetch
 - Tools: the prompt, `rbis check`, `rbis test` with `test`/`bench` blocks, friendly errors, the VS Code extension
@@ -22,7 +23,6 @@ These came from E_DX's ideas list. They're **not in rbis yet**; this is the orde
 - `rbi script file.rbis`: run RBIScript from inside rbi.jar
 - An AUR package (`rbiscript-bin`) and the VS Code extension on Open VSX
 - A language server (completion, go-to-definition, errors as you type)
-- More supervisor strategies (`:one_for_all`, `:rest_for_one`) and more system events
 
 **Later**
 - A graphical view renderer for RBI OS apps

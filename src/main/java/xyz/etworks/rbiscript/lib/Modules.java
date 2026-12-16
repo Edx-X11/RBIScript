@@ -144,6 +144,108 @@ public final class Modules {
 
     // ============================================================================================== fs
 
+    /**
+     * {@code fs.watch(path) { |change| ... }}: calls the block when a file in the folder (or the file itself) is
+     * created, changed or deleted, with {kind: :created/:changed/:deleted, path, name}. Changes to one file within
+     * 150 ms count once (editors often save in several steps). {@code recursive: true} watches subfolders too.
+     * Returns a handle whose {@code stop()} ends the watch; the program keeps running while a watch is on.
+     */
+    static Object watch(Interpreter in, CallArgs a) {
+        Path target = Fs.path(in, a.get(0)).toAbsolutePath().normalize();
+        RCallable fn = a.block != null ? a.block : a.fnArg(1);
+        boolean recursive = a.flag("recursive", false);
+        if (!Files.exists(target)) throw RbisException.of("FileNotFound", "Can't watch " + target + ": it doesn't exist.");
+        Path dir = Files.isDirectory(target) ? target : target.getParent();
+        Path onlyFile = Files.isDirectory(target) ? null : target;
+        java.nio.file.WatchService ws;
+        try {
+            ws = dir.getFileSystem().newWatchService();
+            List<Path> dirs = new ArrayList<>(List.of(dir));
+            if (recursive && onlyFile == null) {
+                try (var walk = Files.walk(dir)) {
+                    walk.filter(Files::isDirectory).filter(p -> !p.equals(dir)).forEach(dirs::add);
+                }
+            }
+            for (Path d : dirs) register(ws, d);
+        } catch (IOException e) {
+            throw RbisException.of("IOError", "Can't watch " + target + ": " + e.getMessage());
+        }
+        // files that already exist: a "created" for one of them is a save that replaced it (editors and fs.write
+        // write a new file and move it into place), so it's reported as changed
+        java.util.Set<Path> known = new java.util.HashSet<>();
+        try (var walk = recursive ? Files.walk(dir) : Files.list(dir)) {
+            walk.forEach(known::add);
+        } catch (IOException ignored) {
+            // nothing known yet
+        }
+        java.util.concurrent.atomic.AtomicBoolean on = new java.util.concurrent.atomic.AtomicBoolean(true);
+        in.keepAlive.incrementAndGet();
+        Thread t = Thread.ofPlatform().daemon().name("rbis-watch").start(() -> {
+            java.util.Map<Path, String> pending = new java.util.LinkedHashMap<>();
+            try {
+                while (on.get()) {
+                    var key = ws.poll(pending.isEmpty() ? 500 : 150, java.util.concurrent.TimeUnit.MILLISECONDS);
+                    if (key == null) {
+                        // quiet for a moment: report what piled up
+                        for (var e : pending.entrySet()) {
+                            RTable change = new RTable();
+                            change.put("kind", Sym.of(e.getValue()));
+                            change.put("path", new RPath(e.getKey()));
+                            change.put("name", e.getKey().getFileName().toString());
+                            in.runLater("fs.watch", () -> fn.call(in, CallArgs.of(in, change)));
+                        }
+                        pending.clear();
+                        continue;
+                    }
+                    Path base = (Path) key.watchable();
+                    for (var ev : key.pollEvents()) {
+                        if (!(ev.context() instanceof Path rel)) continue;
+                        Path p = base.resolve(rel);
+                        if (onlyFile != null && !p.equals(onlyFile)) continue;
+                        String kind = ev.kind() == java.nio.file.StandardWatchEventKinds.ENTRY_CREATE ? "created"
+                                : ev.kind() == java.nio.file.StandardWatchEventKinds.ENTRY_DELETE ? "deleted" : "changed";
+                        if (kind.equals("created") && known.contains(p)) kind = "changed";
+                        if (kind.equals("deleted")) known.remove(p);
+                        else known.add(p);
+                        String before = pending.get(p);
+                        if (before == null) pending.put(p, kind);
+                        else if (before.equals("created") && kind.equals("changed")) pending.put(p, "created");
+                        else if (before.equals("created") && kind.equals("deleted")) pending.remove(p);
+                        else if (before.equals("deleted") && !kind.equals("deleted")) pending.put(p, "changed");
+                        else pending.put(p, kind);
+                        if (recursive && kind.equals("created") && Files.isDirectory(p)) register(ws, p);
+                    }
+                    key.reset();
+                }
+            } catch (InterruptedException | java.nio.file.ClosedWatchServiceException ignored) {
+                // stopped
+            } catch (IOException ignored) {
+                // a folder vanished while registering: keep what we have
+            } finally {
+                try {
+                    ws.close();
+                } catch (IOException ignored) {
+                    // closing anyway
+                }
+            }
+        });
+        RTable handle = new RTable();
+        handle.put("path", new RPath(target));
+        handle.put("stop", new NativeFn("stop", x -> {
+            if (on.compareAndSet(true, false)) {
+                t.interrupt();
+                in.keepAlive.decrementAndGet();
+            }
+            return null;
+        }));
+        return handle;
+    }
+
+    private static void register(java.nio.file.WatchService ws, Path dir) throws IOException {
+        dir.register(ws, java.nio.file.StandardWatchEventKinds.ENTRY_CREATE, java.nio.file.StandardWatchEventKinds.ENTRY_DELETE,
+                java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY);
+    }
+
     static RModule fs(Interpreter in) {
         RModule m = new RModule("fs", "files and folders");
         m.fn("read", a -> Methods.member(in, new RPath(Fs.path(in, a.get(0))), "read", null) instanceof RCallable c ? c.call(in, CallArgs.of(in)) : null)
@@ -189,6 +291,7 @@ public final class Modules {
                         throw RbisException.of("IOError", "Move failed: " + e.getMessage());
                     }
                 })
+                .fn("watch", a -> watch(in, a))
                 .fn("size", a -> pathCall(in, a, "size"))
                 .fn("sha256", a -> Fs.sha256(Fs.path(in, a.get(0))))
                 .fn("home", a -> RPath.of("~"))

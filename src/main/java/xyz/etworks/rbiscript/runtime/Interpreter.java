@@ -135,11 +135,13 @@ public final class Interpreter {
         CURRENT.set(this);
         Frame frame = new Frame(name, src);
         FRAMES.get().push(frame);
+        Gil.enter(); // the script takes turns with its tasks too
         try {
             return execStatements(program.stmts(), env);
         } catch (ReturnSignal r) {
             return r.value;
         } finally {
+            Gil.exit();
             runDefers(frame);
             FRAMES.get().pop();
         }
@@ -199,7 +201,7 @@ public final class Interpreter {
                     .hint("A function probably calls itself without ever stopping.");
             locate(e, n.pos());
             throw e.raise();
-        } catch (SyntaxError | Builtins.ExitSignal se) {
+        } catch (SyntaxError | Builtins.ExitSignal | Gil.StopSignal se) {
             throw se;
         } catch (RuntimeException ex) {
             RError e = RError.of("Error", "Internal error: " + ex);
@@ -286,6 +288,7 @@ public final class Interpreter {
             }
             case While s -> {
                 while (Values.truthy(eval(s.cond(), env))) {
+                    Gil.checkpoint();
                     try {
                         exec(s.body(), env);
                     } catch (BreakSignal b) {
@@ -298,6 +301,7 @@ public final class Interpreter {
             }
             case Loop s -> {
                 while (true) {
+                    Gil.checkpoint();
                     try {
                         exec(s.body(), env);
                     } catch (BreakSignal b) {
@@ -433,6 +437,7 @@ public final class Interpreter {
         }
         if (vars.size() == 2 && iterable instanceof RTable t) { // for k, v in table
             for (Map.Entry<Object, Object> e : entries(t)) {
+                Gil.checkpoint();
                 if (!loopBody(s, env, vars, e.getKey(), e.getValue())) return;
             }
             return;
@@ -440,6 +445,7 @@ public final class Interpreter {
         Iterator<Object> it = Methods.iterate(this, iterable);
         long index = 0;
         while (it.hasNext()) {
+            Gil.checkpoint();
             Object v = it.next();
             boolean go;
             if (vars.size() == 2 && !(v instanceof Tuple) && !(v instanceof List<?>)) {
@@ -1045,6 +1051,7 @@ public final class Interpreter {
 
     /** Calls a script function: binds arguments to parameters, checks types, runs defers. */
     public Object callFunction(RFunction f, CallArgs a) {
+        Gil.checkpoint();
         Env env = new Env(f.closure, f.self, f.owner != null ? f.owner : null);
         if (f.self != null) env.define("self", f.self, false);
         else if (f.tableSelf != null) env.define("self", f.tableSelf, false);

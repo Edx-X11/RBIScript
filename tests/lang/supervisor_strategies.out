@@ -1,0 +1,4 @@
+:one_for_one 1 2 1 2 :stopped
+:one_for_all 2 2 2 2 :stopped
+:rest_for_one 1 2 2 2 :stopped
+[":created notes.txt", ":changed notes.txt", ":deleted notes.txt"]

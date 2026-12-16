@@ -83,13 +83,20 @@ script BatteryWatcher {
 **Events.** Anything can send an event: `events.send(:deploy_done, version)` delivers it straight away and says how
 many handlers got it. `events.on(:name) { |data| ... }` listens without a script, and
 `events.wait(:name, timeout: 30.sec)` waits for the next one. These come from the system by themselves, checked
-every two seconds while someone listens:
+while someone listens (power, battery and network every two seconds):
 
 | Event | When |
 | --- | --- |
 | `:power_cable_unplugged`, `:power_cable_plugged` | Mains power changes (Linux, from `/sys/class/power_supply`) |
 | `:battery_low` | The battery drops below 15% (Linux); passes the percentage |
 | `:network_down`, `:network_up` | Every network link but loopback goes down, or one comes back |
+| `:usb_added`, `:usb_removed` | A USB device is plugged in or taken out (Linux and Windows); passes `{name, vendor_id, product_id, usb_id}` |
+| `:headset_connected`, `:headset_disconnected` | A VR headset (VIVE, Index, Quest, Pimax, Bigscreen) appears or goes; passes the device with its `vendor` |
+| `:disk_low` | Free space on the disk with your home folder drops below 10% (checked every 30 s); passes the percentage free |
+
+```rbis
+events.on(:headset_connected) { |h| print("{h.vendor} headset plugged in: {h.name}"); $ steam steam://rungameid/438100 }
+```
 
 `net.wait_for_link(timeout: 10.sec)` waits for a network link the same way (true or false), and `net.online()`,
 `net.local_ip()` and `net.interfaces()` describe the links.
@@ -104,6 +111,12 @@ supervisor HealthDaemon(strategy: :one_for_one, max_restarts: 5, within: 60.sec)
     spawn cloud_sync_worker()
 }
 
+supervisor Stream(strategy: :rest_for_one) {   // each task needs the ones before it
+    spawn connect_to_server()
+    spawn read_messages()
+    spawn update_board()
+}
+
 HealthDaemon.wait()          // or let it run; the program waits for it anyway
 ```
 
@@ -111,9 +124,17 @@ HealthDaemon.wait()          // or let it run; the program waits for it anyway
 - More than `max_restarts` restarts within `within` (60 seconds unless you say) and the supervisor gives up,
   stops its other tasks and reports it.
 - A task that finishes normally stays finished, unless `restart: :always`.
-- The handle has `.status` (`:running`, `:finished`, `:stopped` or `:failed`), `.restarts()`, `.stop()` and
-  `.wait()`.
-- `:one_for_one` (restart just the task that failed) is the strategy there is so far.
+- The strategy says which tasks start again when one fails:
+
+  | Strategy | Starts again | Use it when |
+  | --- | --- | --- |
+  | `:one_for_one` (the default) | just the task that failed | the tasks don't depend on each other |
+  | `:one_for_all` | every task that's still running, and the failed one | they all share something, like a connection |
+  | `:rest_for_one` | the failed task and the tasks listed after it | later tasks depend on earlier ones |
+
+  Tasks being restarted are stopped first: they stop at their next loop round, function call or wait.
+- The handle has `.status` (`:running`, `:finished`, `:stopped` or `:failed`), `.strategy`, `.restarts()`,
+  `.running()` (tasks running now), `.stop()` and `.wait()` (or `.wait(timeout: 5.sec)`).
 
 ## Views (ideas from SwiftUI)
 

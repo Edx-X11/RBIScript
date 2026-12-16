@@ -20,9 +20,16 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public final class Events {
 
-    /** Events the system sends by itself (Linux reads /sys; the network ones work everywhere). */
+    /**
+     * Events the system sends by itself. Power and battery read Linux's /sys; network and disk work everywhere;
+     * USB and headset events work on Linux and Windows.
+     */
     public static final List<String> SYSTEM = List.of(
-            "power_cable_plugged", "power_cable_unplugged", "battery_low", "network_up", "network_down");
+            "power_cable_plugged", "power_cable_unplugged", "battery_low", "network_up", "network_down",
+            "usb_added", "usb_removed", "headset_connected", "headset_disconnected", "disk_low");
+    private static final List<String> USB_EVENTS = List.of("usb_added", "usb_removed", "headset_connected", "headset_disconnected");
+    /** disk_low fires when free space on the disk holding the home folder drops below this share. */
+    static final double DISK_LOW = 0.10;
 
     private final Interpreter in;
     private final Map<String, Set<RObject>> subscribers = new ConcurrentHashMap<>();
@@ -77,18 +84,29 @@ public final class Events {
 
     // ============================================================================================== system events
 
+    private boolean wanted(List<String> names) {
+        for (String n : names) {
+            if (!subscribers.getOrDefault(n, Set.of()).isEmpty() || !listeners.getOrDefault(n, List.of()).isEmpty()) return true;
+        }
+        return false;
+    }
+
     private synchronized void startPoller() {
         if (poller != null) return;
         poller = Thread.ofPlatform().daemon().name("rbis-system-events").start(() -> {
             Boolean ac = acOnline();
             Long battery = batteryPercent();
             boolean net = networkUp();
+            List<Devices.Usb> usb = null;
+            Double free = diskFree();
+            long round = 0;
             while (true) {
                 try {
                     Thread.sleep(2000);
                 } catch (InterruptedException e) {
                     return;
                 }
+                round++;
                 Boolean ac2 = acOnline();
                 if (ac != null && ac2 != null && !ac.equals(ac2)) fire(ac2 ? "power_cable_plugged" : "power_cable_unplugged");
                 ac = ac2;
@@ -98,8 +116,49 @@ public final class Events {
                 boolean net2 = networkUp();
                 if (net != net2) fire(net2 ? "network_up" : "network_down");
                 net = net2;
+                // USB: every 2 s on Linux (it's a folder read), every 6 s on Windows (it asks PowerShell)
+                if (wanted(USB_EVENTS) && (!Shell.WINDOWS || round % 3 == 0)) {
+                    List<Devices.Usb> usb2 = Devices.usb();
+                    if (usb != null && usb2 != null) usbChanges(usb, usb2);
+                    if (usb2 != null) usb = usb2;
+                } else if (!wanted(USB_EVENTS)) {
+                    usb = null; // start fresh when someone listens again
+                }
+                if (round % 15 == 0) { // disk space every 30 s
+                    Double free2 = diskFree();
+                    if (free != null && free2 != null && free >= DISK_LOW && free2 < DISK_LOW) {
+                        fire("disk_low", Math.round(free2 * 1000) / 10.0);
+                    }
+                    free = free2;
+                }
             }
         });
+    }
+
+    /** Fires usb_added / usb_removed for each change, and headset_* when a VR headset is among them. */
+    private void usbChanges(List<Devices.Usb> before, List<Devices.Usb> after) {
+        for (Devices.Usb d : after) if (!before.contains(d)) fire("usb_added", d.toTable());
+        for (Devices.Usb d : before) if (!after.contains(d)) fire("usb_removed", d.toTable());
+        List<Devices.Usb> h1 = Devices.headsets(before), h2 = Devices.headsets(after);
+        for (Devices.Usb d : h2) {
+            if (h1.stream().noneMatch(o -> o.id().equals(d.id()))) fire("headset_connected", headset(d));
+        }
+        for (Devices.Usb d : h1) {
+            if (h2.stream().noneMatch(o -> o.id().equals(d.id()))) fire("headset_disconnected", headset(d));
+        }
+    }
+
+    private static RTable headset(Devices.Usb d) {
+        RTable t = d.toTable();
+        t.put("vendor", Devices.maker(d));
+        return t;
+    }
+
+    /** The share of the home folder's disk that's free (0 to 1), or null. */
+    static Double diskFree() {
+        java.io.File home = new java.io.File(System.getProperty("user.home", "/"));
+        long total = home.getTotalSpace();
+        return total <= 0 ? null : (double) home.getUsableSpace() / total;
     }
 
     private void fire(String name, Object... data) {
