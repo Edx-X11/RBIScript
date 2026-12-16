@@ -21,6 +21,7 @@ Options go before the file or command; everything after the file name is the scr
 | `rbis watch FILE [ARGS...]` | Run a script, then run it again every time a `.rbis` file next to it is saved |
 | `rbis explain WORD` | What an error (`rbis explain ShellError`), keyword (`match`) or module (`fs`) is, and what to do about it |
 | `rbis doctor` | Check the setup: Java, rbis on PATH, the package manager, the editor, `asm!`, kernel hooks, the `@persist` store |
+| `rbis build FILE [OPTIONS]` | Compile a bare-metal program (a kernel) to machine code, with no operating system underneath (see below) |
 | `rbis check FILE...` | Read files and report mistakes without running anything (exit code 1 if any) |
 | `rbis test [PATH...]` | Run tests (see below); with no path, everything under the current folder |
 | `rbis service ...` | Turn `service` blocks into real services (see below) |
@@ -82,6 +83,23 @@ rbis service start|stop|restart NAME
 On Linux a service becomes a systemd user unit (with `--system`, a system unit), plus a `.timer` for
 `every(...)`/`at(...)` or a udev rule for `usb(...)`. On Windows it's a Task Scheduler task; on macOS a LaunchAgent.
 Steps that need an administrator are printed for you to run. [[Shell and System]] explains `service` blocks.
+
+## rbis build
+
+Compiles the bare-metal subset of RBIScript to x86-64 machine code. The guide is
+[Bare Metal and Kernels](https://script.etworks.xyz/bare-metal.html).
+
+| Option | What it does |
+| --- | --- |
+| `--target limine` | A 64-bit kernel ELF that the Limine bootloader starts, on UEFI or BIOS (the default) |
+| `--target linux` | The same code as a tiny static Linux program, to try kernel code without rebooting |
+| `-o OUT` | Where to write it (default: the file's name, with `.elf` for limine) |
+| `--asm` | Also write the assembly next to it (`OUT.s`), which GNU `as` can read too |
+| `--run` | Run it: linux programs directly, kernels in QEMU with the serial port in your terminal (needs `--iso`) |
+| `--uefi` | With `--run`: boot under UEFI firmware (OVMF) instead of BIOS |
+| `--iso` | Also make a bootable image, `OUT.iso`, with Limine, for UEFI and BIOS (needs `xorriso`) |
+| `--limine DIR` | Where Limine's files are (default: `$LIMINE_DIR`, then `./limine-binary`, then `/usr/share/limine`) |
+| `--sign KEY CERT` | Make the image ready for Secure Boot: pin the kernel and config by hash and sign Limine's EFI loader (needs `sbsign` and `mtools`) |
 
 ## Environment variables
 

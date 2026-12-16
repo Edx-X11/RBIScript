@@ -1,0 +1,4 @@
+@entry
+fn a() { return 0 }
+@entry
+fn b() { return 0 }

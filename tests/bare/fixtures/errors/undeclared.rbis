@@ -1,0 +1,2 @@
+@entry
+fn main() { return y + 1 }

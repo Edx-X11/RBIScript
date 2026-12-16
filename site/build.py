@@ -45,6 +45,8 @@ GUIDE = [  # (wiki file, page, nav title, description, group)
      "Event-driven code: behaviors with ideas from Udon, Papyrus-style scripts, supervisors, views, states, grains and rules.", "Reference"),
     ("Errors-and-Testing.md", "testing.html", "Errors & tests",
      "Friendly errors, try/catch, ? and or fallbacks, defer, and rbis test with test, fuzz and bench blocks.", "Reference"),
+    ("Bare-Metal-and-Kernels.md", "bare-metal.html", "Bare metal & kernels",
+     "Write a kernel in RBIScript: rbis build, booting with Limine on UEFI and BIOS, pointers, the screen, asm! and Secure Boot.", "Reference"),
     ("CLI-Reference.md", "cli.html", "CLI reference",
      "Every rbis command and option: running, checking, testing, services, sandbox flags, environment variables and exit codes.", "Reference"),
     ("FAQ-and-Troubleshooting.md", "faq.html", "FAQ & help",
@@ -139,7 +141,7 @@ def render_markdown(text: str) -> str:
 
     def stash(m):
         key = f"CODEBLOCK{len(blocks)}X"
-        blocks[key] = code_block(m.group(2).rstrip("\n"), m.group(1).replace("-fragment", ""))  # rbis-fragment: not checked
+        blocks[key] = code_block(m.group(2).rstrip("\n"), m.group(1).replace("-fragment", "").replace("-bare", ""))  # rbis-fragment: not checked; rbis-bare: built
         return f"\n{key}\n"
 
     text = FENCE.sub(stash, text)

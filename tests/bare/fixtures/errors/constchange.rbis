@@ -1,0 +1,4 @@
+const K = 3
+@entry
+fn main() { K = 4
+return 0 }

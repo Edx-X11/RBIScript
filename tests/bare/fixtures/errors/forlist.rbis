@@ -1,0 +1,3 @@
+@entry
+fn main() { for x in [1] { }
+return 0 }
