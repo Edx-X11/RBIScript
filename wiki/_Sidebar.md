@@ -13,6 +13,7 @@
 - [[RBI Modules]]
 - [[Behaviors, scripts and views|Behaviors-Views-and-States]]
 - [[Errors and Testing]]
+- [[Bare Metal and Kernels]]
 - [[CLI Reference]]
 
 **Project**

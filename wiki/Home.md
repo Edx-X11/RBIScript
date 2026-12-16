@@ -72,5 +72,7 @@ block on these pages is checked against the language on every change.
 - **Little languages**: Janet-style `peg { }` grammars and Rebol-style dialects (`net.rules #[allow 22 from lan]`).
 - **Native code**: `extern "c" fn` calls, C-style `layout`s, real x86-64 `asm!` and eBPF `@kernel_hook`s, all
   checked so mistakes are errors, not crashes.
+- **Bare metal**: `rbis build` compiles RBIScript into a kernel that boots on a real PC through Limine (UEFI or BIOS),
+  ready for Secure Boot.
 - **Tooling**: `rbis new` project templates, `rbis watch`, `rbis explain`, `rbis doctor`, an interactive prompt,
   `rbis check`, `rbis test`, friendly errors that point at the exact spot, a language server and a VS Code extension.

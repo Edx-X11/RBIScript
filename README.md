@@ -172,7 +172,8 @@ update from `wiki/` automatically.
 Done lately: services, fuzzing, views in windows, the `ai` module, `@persist` and grains, `select` queries, `pre(x)`,
 rules, Rebol-style dialects, capabilities (`rbis --sandbox`, `cap.read(...)`), Nix-style `with env(...)` and Roc-style
 platforms, native code (`extern "c" fn`, memory, `layout`s), `asm!` and eBPF kernel hooks: the whole ideas list.
-`rbis new`, `rbis watch`, `rbis explain` and `rbis doctor` make getting going easier. The [roadmap](https://script.etworks.xyz/roadmap.html) lists
+`rbis new`, `rbis watch`, `rbis explain` and `rbis doctor` make getting going easier. And `rbis build` compiles
+RBIScript into a kernel that boots through Limine on UEFI and BIOS, with Secure Boot signing. The [roadmap](https://script.etworks.xyz/roadmap.html) lists
 everything and what works today.
 
 ## Licence

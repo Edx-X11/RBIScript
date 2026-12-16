@@ -584,11 +584,12 @@ executable (never both at once). Elsewhere `asm.supported()` is false and `asm!`
 `asm.hex` still show the machine code. A mistake is an `AsmError` naming the line. Like all native code, `asm!` is
 off under `--sandbox` and `with caps` unless native code is allowed.
 
-### Still out of reach
+### Kernels
 
-A bootloader or kernel written in RBIScript (code that runs without an operating system, at fixed hardware
-addresses) would need RBIScript compiled to machine code. Reading C headers with `#include` isn't offered: declare the
-functions you need with `extern`. Casts like `300 as u8` (44) and `-1 as u16` (65535) work everywhere.
+Code that runs with no operating system (a kernel) is compiled instead of interpreted: `rbis build` turns the
+systems part of the language into machine code that Limine boots on UEFI and BIOS. See
+[Bare Metal and Kernels](https://script.etworks.xyz/bare-metal.html). Reading C headers with `#include` isn't offered:
+declare the functions you need with `extern`. Casts like `300 as u8` (44) and `-1 as u16` (65535) work everywhere.
 
 ## A program's entry point
 

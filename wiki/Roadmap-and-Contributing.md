@@ -20,6 +20,9 @@
 - Nix-style `with env(packages: [...]) { }` and Roc-style `platform`s and `app`s
 - `asm!` (x86-64 assembly, checked against GNU as, run on Linux) and eBPF kernel hooks (`@kernel_hook`,
   `@kernel_count`, through bpftrace)
+- Bare metal: `rbis build` compiles RBIScript to a kernel that Limine boots on UEFI and BIOS (or a static Linux
+  program), with pointers, layouts, port I/O, the screen, inline `asm!` and Secure Boot signing. CI boots it in QEMU
+  and checks every byte against GNU as
 - Helpers: `rbis new` (project templates), `rbis watch`, `rbis explain`, `rbis doctor`, and `:doc`/`:time` in the
   prompt
 - Native code: `extern "c" fn` C calls, real memory in `unsafe` (`mem.alloc`, `*p`, `p[i]`, pointer arithmetic) and
@@ -35,13 +38,17 @@
 
 ## Planned
 
-Everything from E_DX's ideas list is in. What's left is what a program running on an operating system can't do
-by its nature: running at fixed hardware addresses (a bootloader or kernel written in RBIScript would need it compiled
-to machine code), and reading C headers with `#include` (declare the functions you need with `extern` instead).
+Everything from E_DX's ideas list is in, and RBIScript now runs with no operating system too. Next, for kernels:
+
+- Interrupts: an IDT with friendly exception messages, then the timer and the keyboard
+- Limine's memory map and a page allocator, then more of Limine's requests (HHDM, modules, the RSDP)
+- Our own boot path: `rbis build --target uefi` writing a `.efi` program the firmware runs directly, alongside Limine
+- `#include` stays out: declare the C functions you need with `extern` instead
 
 **Ideas for later**
 - `rbis fmt`, a formatter
-- More of x86-64 for `asm!` (memory operands, checked), and ARM64 for Apple Silicon and Raspberry Pi
+- Memory operands for `asm!` in ordinary scripts (kernels already have them), and ARM64 for Apple Silicon and
+  Raspberry Pi
 - Packages: sharing RBIScript modules with checksums
 
 ## Contributing

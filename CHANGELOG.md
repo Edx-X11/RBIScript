@@ -3,6 +3,29 @@
 Releases are numbered `<series>.<build>`; the series is `revision` in `pom.xml`. Every release is on the
 [releases page](https://github.com/Edx-X11/RBIScript/releases).
 
+## 0.13
+
+- **`rbis build`: RBIScript with no operating system.** The systems part of the language compiles to x86-64
+  machine code: whole numbers, pointers (`as *mut u32`, `*p`, `p[i]`, `p + n`), `layout`s with bit and array fields,
+  strings, globals, `reserve(n)` buffers, loops, functions and inline `asm!`. Results follow the interpreter's
+  rules (`%` takes the divisor's sign, `and`/`or` give the deciding value).
+- **Two targets**: `--target limine` makes a higher-half kernel ELF that Limine boots on UEFI and BIOS, with a
+  framebuffer; `--target linux` makes a tiny static Linux program from the same code, to try it without rebooting.
+- **Booting**: `--iso` makes a hybrid image with Limine for UEFI and BIOS, `--run` boots it in QEMU (`--uefi` for
+  OVMF), and `--asm` writes the assembly.
+- **Secure Boot**: `--sign KEY CERT` pins the kernel and config by BLAKE2b hash, enrols the config in Limine's EFI
+  loader and signs it, on the disc and in the EFI boot image.
+- **The prelude**, in RBIScript: serial output on COM1 (with a timeout, like Linux's boot code), text on the screen in
+  RBIScript's own 5×7 font, `put_int`, `put_hex`, `fill_rect`, `memset`, `memcpy`, `halt`; built-ins for
+  `outb`/`inb`, `cli`/`sti`/`hlt`.
+- **The kernel assembler** adds memory operands, 8/16-bit registers, `push`/`pop`, `call`, `in`/`out`, `setCC`,
+  `movzx`/`movsx`, `idiv`, `lidt`/`lgdt`, `iretq`, `int` and `syscall`, and picks short jumps where they reach. Whole
+  programs come out byte for byte the same as GNU `as` + `ld`.
+- **Tests**: 61 feature checks, 17 programs that must be refused with clear messages, GNU `as` comparisons, and a
+  QEMU boot of the example kernel on BIOS, UEFI, a signed image and a tampered one (refused). Wiki kernels
+  (`rbis-bare` blocks) must build.
+- New guide: [Bare Metal and Kernels](https://script.etworks.xyz/bare-metal.html). Example: `examples/os/hello-kernel.rbis`.
+
 ## 0.12
 
 - **`asm!`**: x86-64 assembly (Intel syntax) inside `unsafe`, run for real on Linux. rbis has its own assembler,
