@@ -191,6 +191,24 @@ public final class Builtins {
             t.put("__regex", re);
             t.put("matches", new NativeFn("matches", x -> java.util.regex.Pattern.compile(re).matcher(x.str(0)).find()));
             t.put("find_all", new NativeFn("find_all", x -> Methods.regexAll(x.str(0), re)));
+            java.util.regex.Pattern pat = java.util.regex.Pattern.compile(re);
+            t.put("find", new NativeFn("find", x -> { // the first piece that matches, or null
+                var m = pat.matcher(x.str(0));
+                return m.find() ? m.group() : null;
+            }));
+            t.put("match", new NativeFn("match", x -> { // the first match with its groups, or null
+                var m = pat.matcher(x.str(0));
+                if (!m.find()) return null;
+                RTable r = new RTable();
+                for (int gi = 0; gi <= m.groupCount(); gi++) r.arr.add(m.group(gi));
+                for (String gname : pat.namedGroups().keySet()) r.put(gname, m.group(gname));
+                r.put("matched", m.group());
+                r.put("at", (long) x.str(0).codePointCount(0, m.start()));
+                return r;
+            }));
+            t.put("replace", new NativeFn("replace", x -> pat.matcher(x.str(0)).replaceAll(
+                    java.util.regex.Matcher.quoteReplacement(x.str(1)))));
+            t.put("split", new NativeFn("split", x -> new ArrayList<Object>(List.of(pat.split(x.str(0), -1)))));
             return t;
         });
 
@@ -250,7 +268,10 @@ public final class Builtins {
         in.out.flush();
         return Gil.blocking(() -> {
             try {
-                if (stdin == null) stdin = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+                if (stdin == null) {
+                    java.nio.charset.Charset cs = xyz.etworks.rbiscript.Main.outputCharset("stdin.encoding");
+                    stdin = new BufferedReader(new InputStreamReader(System.in, cs));
+                }
                 return stdin.readLine();
             } catch (IOException e) {
                 return null;

@@ -125,7 +125,11 @@ final class TestRunner {
         } catch (IOException e) {
             failure = "can't read the expected output: " + e.getMessage();
         }
-        report(file.toString(), failure);
+        // The file itself is a check when it has expected output, an expected error or no test blocks; otherwise
+        // only its tests count (so one passing test reads "1 passed", not 2).
+        boolean fileIsCheck = failure != null || Files.exists(outFile) || Files.exists(errFile) || in.tests.isEmpty();
+        if (fileIsCheck) report(file.toString(), failure);
+        else out.println(fmt.colour("#9e8c99", "  ") + file);
         if (threw) {
             in.shutdown();
             return;

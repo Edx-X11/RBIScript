@@ -89,7 +89,7 @@ UnsafeBlock     = "unsafe" Block ;
 UsingStmt       = "using" [ "(" ] [ "var" | "let" ] IDENT "=" Expr [ ")" ] Block ;
 
 (* 5. SHELL *)
-ShellStmt       = "$" WS ShellToken { ShellToken } Newline ;               (* fails fast: ShellError *)
+ShellStmt       = "$" WS ShellToken { ShellToken } [ "or" Block ] Newline ;  (* fails fast: ShellError, unless or { } *)
 ShellToken      = SHELL_TEXT | "{" Expr "}" ;                              (* values are quoted for the shell *)
 BacktickCmd     = "`" { SHELL_TEXT | "{" Expr "}" } "`" ;                  (* captures .out .err .code *)
 ExpectStmt      = "expect" ( "$" ShellToken { ShellToken } | STRING_LIT ) [ "timeout" Expr ]
@@ -107,7 +107,7 @@ OrExpr          = AndExpr { ( "||" | "or" ) ( AndExpr | Block ) } ;        (* "o
 AndExpr         = NotExpr { ( "&&" | "and" ) NotExpr } ;
 NotExpr         = "not" NotExpr | EqualityExpr ;
 EqualityExpr    = CompareExpr { ( "==" | "!=" | "in" | "not" "in" ) CompareExpr | "is" [ "not" ] Type } ;
-CompareExpr     = RangeExpr { ( "<" | ">" | "<=" | ">=" ) RangeExpr } ;
+CompareExpr     = RangeExpr { ( "<" | ">" | "<=" | ">=" ) RangeExpr } ;    (* a < b < c chains, Python-style *)
 RangeExpr       = BitOrExpr [ ( ".." | "..<" ) BitOrExpr ] ;               (* .. includes the end *)
 BitOrExpr       = BitXorExpr { "|" BitXorExpr } ;
 BitXorExpr      = BitAndExpr { "^" BitAndExpr } ;
@@ -123,7 +123,7 @@ PowerExpr       = PostfixExpr [ "**" UnaryExpr ] ;
 PostfixExpr     = PrimaryExpr { CallSuffix | MemberSuffix | IndexSuffix | "?" } ;
 CallSuffix      = "(" [ ArgList ] ")" [ LambdaBlock ] ;                    (* no space before "(" *)
 MemberSuffix    = ( "." | "?." ) IDENT [ LambdaBlock ] ;
-IndexSuffix     = "[" ( Expr | [ Expr ] ":" [ Expr ] ) "]" ;               (* index or slice *)
+IndexSuffix     = "[" ( Expr | [ Expr ] ":" [ Expr ] [ ":" [ Expr ] ] ) "]" ;   (* index, or slice start:end:step *)
 ArgList         = Arg { "," Arg } [ "," ] ;
 Arg             = [ "..." ] [ IDENT ":" ] Expr ;                           (* an Expr with _ becomes a lambda *)
 
@@ -136,7 +136,8 @@ PegExpr         = "peg" "{" { [ IDENT ":" ] Expr ( "," | Newline ) } "}" ;   (* 
 TupleLiteral    = "(" [ Expr "," [ Expr { "," Expr } ] ] ")" ;
 ListLiteral     = "[" Expr "for" IDENT { "," IDENT } "in" Expr [ "if" Expr ] "]"
                 | "[" [ [ "..." ] Expr { "," [ "..." ] Expr } [ "," ] ] "]" ;
-TableLiteral    = "{" [ TableEntry { "," TableEntry } [ "," ] ] "}" ;
+TableLiteral    = "{" [ TableEntry { "," TableEntry } [ "," ] ] "}"
+                | "{" Expr ":" Expr "for" IDENT { "," IDENT } "in" Expr [ "if" Expr ] "}" ;   (* comprehension *)
 TableEntry      = [ ( IDENT | STRING_LIT | INT_LIT | "[" Expr "]" ) ":" ] Expr ;
 StructLiteral   = UPPER_IDENT "{" [ IDENT ":" Expr { "," IDENT ":" Expr } [ "," ] ] "}" ;
 LambdaExpr      = IDENT "=>" ( Expr | Block ) | "(" [ ParamList ] ")" "=>" ( Expr | Block ) ;

@@ -18,7 +18,7 @@ clear what a script uses. Files and shell tools are on [[Shell and System]]; the
 | `sleep(250.ms)` | Wait (other tasks keep running) |
 | `hash(text)` | SHA-256 of text, as hex |
 | `uuid()`, `now()` | A random id; the time now (ISO 8601) |
-| `regex("\\d+")` | A pattern for `expect`, with `.matches(text)` and `.find_all(text)` |
+| `regex('\d+')` | A pattern with `.matches(text)`, `.find(text)` (first match or null), `.match(text)` (groups by number and name, `at`), `.find_all(text)`, `.replace(text, with)` and `.split(text)`; also used by `expect` |
 | `assert(cond, msg)`, `assert_eq(a, b)`, `assert_throws(fn)` | Checks, for tests |
 | `exit(code)`, `panic(msg)` | Stop the program |
 | `IOError("msg")`, `ValueError(...)`, ... | Make an error value to `throw` |

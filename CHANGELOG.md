@@ -16,6 +16,29 @@ Releases are numbered `<series>.<build>`; the series is `revision` in `pom.xml`.
   to `observe` callbacks, ownership is per task (`take_ownership` in a spawned task), and `@networked` methods can
   be sent by name with `emit`.
 - `on event => expression` handlers; a timer cancelled while starting no longer ends the program early.
+- **New syntax**: slices with open ends and steps (`xs[2:]`, `xs[::-1]`), table comprehensions
+  (`{k: v * 2 for k, v in t}`), chained comparisons (`0 <= x < 10`), interpolated table keys (`{"x{i}": i}`),
+  and `or { }` after a `$` line.
+- **New methods**: `regex(...)` gets `find`, `match` (with named groups), `replace` and `split`; channels get
+  `recv(timeout:)` and `try_recv()`; coroutines get `status`.
+- **`rbis -`** runs a script from standard input; plain `rbis` always opens the prompt.
+
+### Fixes (from a full bug hunt)
+
+- Windows: the prompt now shows before you type (it's flushed before every read), and opens in Git Bash, mintty
+  and IDE terminals where Java can't see a console. Output follows the console's code page, so text no longer
+  turns into `Â·`; the launcher switches the console to UTF-8 while rbis runs.
+- `--dry-run` now prints `$` commands instead of running them (it only covered package installs before).
+- `xs |> map(f)` and `xs |> filter(f)` called the built-in of the same name and gave `{}`; they now call the
+  value's own method. Functions you define still win.
+- `$ cmd or { ... }` sent the `or { ... }` to the shell as part of the command.
+- `ch.recv(timeout: ...)` ignored the timeout and could wait forever.
+- `t?.missing` on a table was an error; it's now `null`, like `t["missing"]`.
+- An unknown escape such as `"\d"` quietly became `d`; it's now a clear error pointing to `'...'` strings.
+- Calling with a misspelt parameter name said a different parameter was missing; it now names the wrong one and
+  suggests the right one (typos with two letters swapped are caught too).
+- Calls can nest 10,000 deep (was 2,000).
+- `rbis test` no longer counts a file as an extra pass when only its `test` blocks are checks.
 
 ## 0.1 (first series)
 

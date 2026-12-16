@@ -137,7 +137,14 @@ let size = match n {
 }
 ```
 
-Comprehensions: `[x * x for x in nums if x % 2 == 0]`, `[k for k, v in pairs]`.
+Comprehensions: `[x * x for x in nums if x % 2 == 0]`, `[k for k, v in pairs]`, and for tables
+`{name: score * 2 for name, score in scores}`.
+
+Comparisons chain, Python-style: `0 <= volume <= 100` means `0 <= volume and volume <= 100`, with `volume` worked
+out once.
+
+Slices take any of start, end and step: `xs[1:3]`, `xs[2:]`, `xs[:-1]`, `xs[::2]` (every other item) and
+`xs[::-1]` (reversed). They work on lists, tuples and strings.
 
 ## Collections
 
@@ -229,6 +236,13 @@ carry their fields (`state.code`), `.variant` and `.ordinal`. `for c in Colour {
 Patterns: `_`, literals, ranges (`1..9`, `"a".."m"`), `:symbols`, `A | B`, `Variant(p, q)`, `[a, b, ..rest]`,
 `Int n` (a type test that binds) and guards (`x if x > 3`).
 
+## Strings and escapes
+
+`"..."` strings fill in `{expr}` pieces and understand the escapes `\n \t \r \e \0 \a \b \f \v \u{1F411}
+\u00e9 \\ \" \{ \}`. Any other backslash-letter, like `"\d"`, is a mistake RBIScript points out instead of
+quietly dropping the backslash. `'...'` strings keep every character as it is, which suits regexes:
+`regex('\d+')`.
+
 ## Null safety
 
 ```rbis
@@ -248,6 +262,8 @@ let [r1, r2] = await [a, b]
 let ch = chan<Int>(buffer: 10)                       // Go-style channel
 spawn { for i in 1..5 { ch <- i }; ch.close() }
 for v in ch { print(v) }
+let v = ch.recv(timeout: 2.sec) or { "nothing yet" }  // TimeoutError when it's quiet
+ch.try_recv()                                        // a value that's already waiting, or null
 
 let talk = coroutine {                               // Lua-style coroutine
     yield("Hello, traveler!")
@@ -255,6 +271,7 @@ let talk = coroutine {                               // Lua-style coroutine
     return "Safe travels."
 }
 talk.resume()                                        // "Hello, traveler!"
+talk.status                                          // :ready, :suspended or :done
 
 after 5.sec => print("later")                        // a delay (returns a timer: .cancel())
 loop { check(); after 1.sec => continue }            // pause a loop

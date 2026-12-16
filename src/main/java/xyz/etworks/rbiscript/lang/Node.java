@@ -96,6 +96,10 @@ public sealed interface Node {
     record Comprehension(Pos pos, Node expr, List<String> vars, Node iter, Node cond) implements Node {
     }
 
+    /** {@code {key: value for k, v in table if cond}}. */
+    record TableComprehension(Pos pos, Node key, Node value, List<String> vars, Node iter, Node cond) implements Node {
+    }
+
     record TableLit(Pos pos, List<Entry> entries) implements Node {
     }
 
@@ -127,7 +131,11 @@ public sealed interface Node {
     record Index(Pos pos, Node obj, Node index, boolean safe) implements Node {
     }
 
-    record Slice(Pos pos, Node obj, Node from, Node to) implements Node {
+    record Slice(Pos pos, Node obj, Node from, Node to, Node step) implements Node {
+    }
+
+    /** {@code a < b <= c}: each middle value is worked out once. */
+    record CompareChain(Pos pos, List<Node> operands, List<String> ops) implements Node {
     }
 
     record Propagate(Pos pos, Node e) implements Node {

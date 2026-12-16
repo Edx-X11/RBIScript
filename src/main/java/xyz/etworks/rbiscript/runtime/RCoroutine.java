@@ -11,7 +11,12 @@ public final class RCoroutine {
     private final SynchronousQueue<Object[]> toBody = new SynchronousQueue<>();
     private final SynchronousQueue<Object[]> toCaller = new SynchronousQueue<>();
     private final Runnable start;
-    private boolean started;
+    private volatile boolean started;
+
+    /** :ready before the first resume, :suspended between yields, :done after it returns (like Lua's status). */
+    public Sym status() {
+        return Sym.of(done ? "done" : started ? "suspended" : "ready");
+    }
     public volatile boolean done;
     private volatile Object result;
 

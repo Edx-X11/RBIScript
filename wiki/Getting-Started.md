@@ -32,6 +32,12 @@ folder (`~/.rbis/bin` or `%LOCALAPPDATA%\RBIScript\bin`). The Windows one adds i
 You can also download `rbis.jar` from [Releases](https://github.com/Edx-X11/RBIScript/releases) and run
 `java -jar rbis.jar`.
 
+**On Windows**, the `rbis` launcher switches the console to UTF-8 while it runs, so ticks, arrows and box lines
+show properly in Command Prompt, PowerShell, Windows Terminal and Git Bash. Running `java -jar rbis.jar` directly
+in an older console still works: characters the console can't show are swapped for plain ones (`›` becomes `>`)
+instead of turning into `Â·`. Colour is on in Windows Terminal, VS Code and Git Bash; set `RBIS_COLOR=1` to force
+it on anywhere, or `NO_COLOR=1` to turn it off.
+
 ## 3. Say hello
 
 Make `hello.rbis`:
@@ -74,9 +80,10 @@ rbis› :quit
 | `rbis FILE.rbis [ARGS]` | Run a script (`ARGS` are in `sys.args`) |
 | `rbis` | Open the interactive prompt |
 | `rbis -e "CODE"` | Run one line |
+| `rbis - [ARGS]` | Run a script read from standard input (`curl ... \| rbis -`) |
 | `rbis check FILE...` | Find syntax mistakes without running anything |
 | `rbis test [PATH...]` | Run tests (see [[Errors and Testing]]) |
-| `rbis --dry-run FILE` | Print package commands instead of running them |
+| `rbis --dry-run FILE` | Print `$` commands and package installs instead of running them |
 | `rbis --no-color ...` | Plain output (also `NO_COLOR=1`) |
 | `rbis version` / `rbis help` | Version and help |
 

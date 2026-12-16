@@ -924,8 +924,14 @@ final class Builtin {
             });
             case "recv", "receive" -> fn(name, a -> {
                 boolean[] done = {false};
-                Object v = c.recv(done);
+                Object t = a.arg(0, "timeout", null);
+                Object v = c.recv(done, t == null ? -1 : Math.max(1, Interpreter.toMillis(t)));
                 return done[0] ? null : v;
+            });
+            case "try_recv" -> fn(name, a -> { // a value that's already waiting, or null straight away
+                boolean[] done = {false};
+                Object v = c.recv(done, 0);
+                return done[0] || v == RChannel.TIMED_OUT ? null : v;
             });
             case "close" -> fn(name, a -> {
                 c.close();
@@ -942,6 +948,7 @@ final class Builtin {
         return switch (name) {
             case "resume", "next" -> fn(name, a -> c.resume(a.get(0, null)));
             case "done", "finished", "is_done" -> c.done;
+            case "status" -> c.status();
             case "result" -> c.result();
             default -> Methods.NONE;
         };
