@@ -28,6 +28,7 @@ public final class Main {
               rbis FILE.rbis [ARGS...]   run a script (ARGS are in sys.args)
               rbis -e "CODE"             run a line of code
               rbis - [ARGS...]           run a script read from stdin
+              rbis lsp                   the language server editors talk to (completion, errors, hover)
               rbis check FILE...         check files for mistakes without running them
               rbis test [PATH...]        run tests: test blocks, @test functions and .out/.err files
               rbis ast FILE              show how a file is read (for debugging the language)
@@ -92,6 +93,9 @@ public final class Main {
                 Interpreter in = new Interpreter(out, err, color);
                 in.scriptArgs.addAll(rest.subList(1, rest.size()));
                 return runStdin(in);
+            }
+            case "lsp" -> { // the language server, for editors (stdout carries the protocol, so nothing else may print)
+                return new xyz.etworks.rbiscript.lsp.LanguageServer(System.in, new java.io.FileOutputStream(java.io.FileDescriptor.out)).run();
             }
             case "check" -> {
                 return check(rest.subList(1, rest.size()), out, err, color);

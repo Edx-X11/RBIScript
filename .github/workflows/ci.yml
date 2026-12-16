@@ -35,6 +35,9 @@ jobs:
           java -jar target/rbis.jar version
           java -jar target/rbis.jar --no-color -e 'print([x * x for x in 1..5], 12.50d + 0.25d, `echo hi`.out)'
           java -jar target/rbis.jar --no-color check examples/*.rbis
+      - name: Check the language server (like an editor would)
+        shell: bash
+        run: python3 tests/lsp/check_lsp.py java -jar target/rbis.jar
       - name: Run the examples that need no network
         if: runner.os == 'Linux'
         run: |

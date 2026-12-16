@@ -13,7 +13,8 @@
   strategies, `fs.watch`, text-drawn views, class `state`s, `@wrap`
 - Janet-style `peg { }` grammars
 - RBI modules: rose, crate (.rbicrate v1.0), weather, baafetch
-- Tools: the prompt, `rbis check`, `rbis test` with `test`/`bench` blocks, friendly errors, the VS Code extension
+- Tools: the prompt, `rbis check`, `rbis test` with `test`/`bench` blocks, friendly errors, the language server
+  (`rbis lsp`) and the VS Code extension that uses it
 
 ## Planned
 
@@ -22,7 +23,6 @@ These came from E_DX's ideas list. They're **not in rbis yet**; this is the orde
 **Next**
 - `rbi script file.rbis`: run RBIScript from inside rbi.jar
 - An AUR package (`rbiscript-bin`) and the VS Code extension on Open VSX
-- A language server (completion, go-to-definition, errors as you type)
 
 **Later**
 - A graphical view renderer for RBI OS apps
