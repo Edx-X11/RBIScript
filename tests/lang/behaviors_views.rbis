@@ -1,4 +1,4 @@
-// VRChat-style behaviors, run in the local simulator
+// Udon-inspired behaviors: events, @synced fields, ownership, after
 behavior DoorController {
     @synced(smooth)
     var is_open: Bool = false on_change(new_val) {

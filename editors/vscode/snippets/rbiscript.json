@@ -88,11 +88,11 @@
     "prefix": "behavior",
     "body": [
       "behavior ${1:Name} {",
-      "\t@synced",
-      "\tvar ${2:state}: Bool = false",
+      "\t@synced var ${2:state}: Bool = false",
       "",
-      "\ton interact(player: Player) {",
+      "\ton ${3:use}() {",
       "\t\t$0",
+      "\t\tsync(self)",
       "\t}",
       "}"
     ]
@@ -127,6 +127,43 @@
       "import rbi.rose",
       "",
       "$0"
+    ]
+  },
+  "Script": {
+    "prefix": "script",
+    "body": [
+      "script ${1:Watcher} {",
+      "\ton init {",
+      "\t\tself.register_timer(${2:60.sec})",
+      "\t\tself.register_event(:${3:network_down})",
+      "\t}",
+      "",
+      "\ton timer {",
+      "\t\t$0",
+      "\t\tself.register_timer(${2:60.sec})",
+      "\t}",
+      "",
+      "\ton event(:${3:network_down}) {",
+      "\t}",
+      "}"
+    ],
+    "description": "A script woken by timers and events"
+  },
+  "Supervisor": {
+    "prefix": "supervisor",
+    "body": [
+      "supervisor ${1:Daemon}(max_restarts: ${2:5}) {",
+      "\tspawn ${0:worker()}",
+      "}"
+    ]
+  },
+  "PEG": {
+    "prefix": "peg",
+    "body": [
+      "let ${1:parser} = peg {",
+      "\t${2:name}: capture(${3:word}),",
+      "\t$0",
+      "}"
     ]
   }
 }

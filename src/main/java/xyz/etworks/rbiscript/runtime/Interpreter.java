@@ -53,6 +53,9 @@ public final class Interpreter {
         return s.matches("[A-Za-z_][A-Za-z0-9_]*");
     }
     private final AtomicInteger pendingTimers = new AtomicInteger();
+    /** Things that keep a program running after its last line: supervisors and scripts listening for system events. */
+    public final AtomicInteger keepAlive = new AtomicInteger();
+    public final Events events = new Events(this);
     private ScheduledExecutorService scheduler;
     public Source mainSource;
 
@@ -143,7 +146,7 @@ public final class Interpreter {
     }
 
     public void waitForTimers() {
-        while (pendingTimers.get() > 0) Gil.sleep(10);
+        while (pendingTimers.get() > 0 || keepAlive.get() > 0) Gil.sleep(10);
     }
 
     public Frame frame() {
@@ -162,6 +165,16 @@ public final class Interpreter {
         }
         Object last = null;
         for (Node n : stmts) {
+            if (n instanceof ClassDecl cd && cd.kind().equals("script")) {
+                // Papyrus-style scripts start where they're written, once everything above has run
+                Binding b = env.vars.get(cd.name());
+                if (b != null && b.value instanceof RClass c && c.instance == null) {
+                    Frame f = frame();
+                    if (f != null) f.line = n.pos().line();
+                    c.instance = (RObject) instantiate(c, CallArgs.of(this));
+                }
+                continue;
+            }
             if (n instanceof FnDecl || n instanceof ClassDecl || n instanceof EnumDecl || n instanceof InterfaceDecl
                     || n instanceof TypeAlias) {
                 continue;
@@ -332,16 +345,31 @@ public final class Interpreter {
             case Expect x -> {
                 return Expecter.run(this, x, env);
             }
+            case Supervisor sv -> {
+                RTable handle = Supervisors.start(this, sv, env);
+                env.vars.put(sv.name(), new Binding(handle, false, null, "supervisor"));
+                return handle;
+            }
             case ShellLine s -> {
-                String cmd = buildCommand(s.parts(), env);
-                int code = Shell.runLive(cmd, cwd, envOverrides);
-                if (code != 0) throw Shell.failure(cmd, code, null, null);
+                runShellLine(s, env);
                 return null;
             }
             default -> {
                 return eval(n, env);
             }
         }
+    }
+
+    /** Runs a {@code $ cmd} line with its output going straight to the terminal; true when it worked. */
+    private Object runShellLine(ShellLine s, Env env) {
+        String cmd = buildCommand(s.parts(), env);
+        if ("1".equals(getenv("RBIS_DRY_RUN"))) { // rbis --dry-run: show what would run, change nothing
+            out.println(colour("#9e8c99", "(dry run) $ " + cmd));
+            return true;
+        }
+        int code = Shell.runLive(cmd, cwd, envOverrides);
+        if (code != 0) throw Shell.failure(cmd, code, null, null);
+        return true;
     }
 
     private void closeResource(Object res) {
@@ -553,6 +581,9 @@ public final class Interpreter {
                 for (Node item : t.items()) out.add(eval(item, env));
                 return new Tuple(List.copyOf(nullSafe(out)));
             }
+            case TableComprehension c -> {
+                return tableComprehension(c, env);
+            }
             case Comprehension c -> {
                 return comprehension(c, env);
             }
@@ -575,7 +606,7 @@ public final class Interpreter {
             case OrElse o -> {
                 Object v;
                 try {
-                    v = eval(o.l(), env);
+                    v = o.l() instanceof ShellLine sl ? runShellLine(sl, env) : eval(o.l(), env);
                 } catch (RbisException e) {
                     return fallback(o.fallback(), env, e.error);
                 }
@@ -607,6 +638,10 @@ public final class Interpreter {
                 if (m.obj() instanceof SuperRef) return superMember(m.name(), env);
                 Object obj = eval(m.obj(), env);
                 if (obj == null && m.safe()) return null;
+                if (m.safe() && obj instanceof RTable) { // t?.missing is null, like t["missing"]
+                    Object v = Methods.tryMember(this, obj, m.name(), env);
+                    return v == Methods.NONE ? null : v;
+                }
                 try {
                     return Methods.member(this, obj, m.name(), env);
                 } catch (RbisException e) {
@@ -625,9 +660,27 @@ public final class Interpreter {
                     throw e;
                 }
             }
+            case CompareChain cc -> {
+                Object left = eval(cc.operands().get(0), env);
+                for (int i = 0; i < cc.ops().size(); i++) {
+                    Node rn = cc.operands().get(i + 1);
+                    Object right = eval(rn, env);
+                    Object ok;
+                    try {
+                        ok = Ops.binary(this, cc.ops().get(i), left, right);
+                    } catch (RbisException e) {
+                        locate(e.error, rn.pos());
+                        throw e;
+                    }
+                    if (!Values.truthy(ok)) return false;
+                    left = right;
+                }
+                return true;
+            }
             case Slice s -> {
                 Object obj = eval(s.obj(), env);
-                return Methods.slice(this, obj, s.from() == null ? null : eval(s.from(), env), s.to() == null ? null : eval(s.to(), env));
+                return Methods.slice(this, obj, s.from() == null ? null : eval(s.from(), env), s.to() == null ? null : eval(s.to(), env),
+                        s.step() == null ? null : eval(s.step(), env));
             }
             case Propagate p -> {
                 Object v = eval(p.e(), env);
@@ -695,6 +748,16 @@ public final class Interpreter {
             }
             case Pipe p -> {
                 return pipe(p, env);
+            }
+            case PegLit p -> {
+                Env pegEnv = new Env(env);
+                Peg.define(pegEnv);
+                List<Peg> parts = new ArrayList<>();
+                for (Entry e : p.parts()) {
+                    Peg part = Peg.of(eval(e.value(), pegEnv));
+                    parts.add(e.key() == null ? part : new Peg.Label(e.key(), part));
+                }
+                return parts.size() == 1 ? parts.get(0) : new Peg.Seq(parts);
             }
             case Block b -> {
                 return execStatements(b.stmts(), new Env(env));
@@ -854,25 +917,44 @@ public final class Interpreter {
 
     private Object comprehension(Comprehension c, Env env) {
         List<Object> out = new ArrayList<>();
-        Iterator<Object> it = Methods.iterate(this, eval(c.iter(), env));
+        comprehend(c.vars(), c.iter(), c.cond(), env, inner -> out.add(eval(c.expr(), inner)));
+        return out;
+    }
+
+    private Object tableComprehension(TableComprehension c, Env env) {
+        RTable out = new RTable();
+        comprehend(c.vars(), c.iter(), c.cond(), env, inner -> out.set(eval(c.key(), inner), eval(c.value(), inner)));
+        return out;
+    }
+
+    /** Runs {@code each} once per item that passes the condition, with the loop variables bound. */
+    private void comprehend(List<String> vars, Node iterNode, Node cond, Env env, java.util.function.Consumer<Env> each) {
+        Object source = eval(iterNode, env);
+        Iterator<Object> it = source instanceof RTable t && vars.size() == 2 && t.arr.isEmpty()
+                ? tablePairs(t) : Methods.iterate(this, source);
         long i = 0;
         while (it.hasNext()) {
             Object v = it.next();
             Env inner = new Env(env);
-            if (c.vars().size() == 1) {
-                inner.define(c.vars().get(0), v);
+            if (vars.size() == 1) {
+                inner.define(vars.get(0), v);
             } else if (v instanceof Tuple || v instanceof List<?>) {
                 List<Object> parts = Methods.toList(this, v, "unpack");
-                for (int k = 0; k < c.vars().size(); k++) inner.define(c.vars().get(k), k < parts.size() ? parts.get(k) : null);
+                for (int k = 0; k < vars.size(); k++) inner.define(vars.get(k), k < parts.size() ? parts.get(k) : null);
             } else {
-                inner.define(c.vars().get(0), i);
-                inner.define(c.vars().get(1), v);
+                inner.define(vars.get(0), i);
+                inner.define(vars.get(1), v);
             }
             i++;
-            if (c.cond() != null && !Values.truthy(eval(c.cond(), inner))) continue;
-            out.add(eval(c.expr(), inner));
+            if (cond != null && !Values.truthy(eval(cond, inner))) continue;
+            each.accept(inner);
         }
-        return out;
+    }
+
+    private static Iterator<Object> tablePairs(RTable t) {
+        List<Object> pairs = new ArrayList<>();
+        for (var e : t.map.entrySet()) pairs.add(new Tuple(java.util.Arrays.asList(e.getKey(), e.getValue())));
+        return pairs.iterator();
     }
 
     // ============================================================================================== pipes
@@ -890,22 +972,38 @@ public final class Interpreter {
                 else pos.add(v);
             }
             RCallable block = c.block() == null ? null : (RCallable) eval(c.block(), env);
-            if (c.callee() instanceof Ident id && env.find(id.name()) == null && env.fieldHolder(id.name()) == null) {
-                // not a function in scope: call it as a method of the value (xs |> filter(_ > 1) is xs.filter(...))
+            if (c.callee() instanceof Ident id && env.fieldHolder(id.name()) == null && pipesAsMethod(value, id.name(), env)) {
+                // call it as a method of the value: xs |> filter(_ > 1) is xs.filter(_ > 1)
                 Object m = Methods.member(this, value, id.name(), env);
                 return callValue(m, new CallArgs(this, pos, named, block), c.callee());
             }
             pos.add(0, value);
             return callValue(eval(c.callee(), env), new CallArgs(this, pos, named, block), c.callee());
         }
-        if (t instanceof Ident id && env.find(id.name()) == null) {
+        if (t instanceof Ident id && env.fieldHolder(id.name()) == null && pipesAsMethod(value, id.name(), env)) {
             Object m = Methods.member(this, value, id.name(), env);
             return m instanceof RCallable ? callValue(m, CallArgs.of(this), t) : m;
         }
         return callValue(eval(t, env), CallArgs.of(this, value), t);
     }
 
+    /**
+     * Whether {@code value |> name(...)} means {@code value.name(...)}. It does when nothing called {@code name} is
+     * in scope, and also when {@code name} is only a built-in (map, filter, len...) and the value has a method of
+     * that name. A function the script defines always wins: {@code xs |> my_fn} calls my_fn(xs).
+     */
+    private boolean pipesAsMethod(Object value, String name, Env env) {
+        Binding b = env.find(name);
+        if (b == null) return true;
+        if (b.value instanceof RFunction || b.value instanceof RClass || b.value instanceof REnum.Variant) return false;
+        if (!(b.value instanceof NativeFn)) return false;
+        return Methods.tryMember(this, value, name, env) != Methods.NONE;
+    }
+
     // ============================================================================================== calls
+
+    /** How deep calls can nest before it's treated as runaway recursion (Java's own stack is the other limit). */
+    static final int MAX_DEPTH = 10_000;
 
     private Object call(Call c, Env env) {
         Object callee;
@@ -955,8 +1053,8 @@ public final class Interpreter {
         bindParams(f, a, env, lenient);
         Frame frame = new Frame(f.name, f.source);
         Deque<Frame> frames = FRAMES.get();
-        if (frames.size() > 2000) {
-            throw RbisException.of("Error", "Too many nested calls (over 2000).").error
+        if (frames.size() > MAX_DEPTH) {
+            throw RbisException.of("Error", "Too many nested calls (over " + MAX_DEPTH + ").").error
                     .hint("A function probably calls itself without ever stopping.").raise();
         }
         frames.push(frame);
@@ -1002,6 +1100,17 @@ public final class Interpreter {
         int given = a.pos.size();
         int pi = 0;
         Map<String, Object> named = new LinkedHashMap<>(a.named);
+        if (!lenient && !named.isEmpty()) { // a misspelt name says so, not "needs a value for" the real one
+            List<String> names = new ArrayList<>();
+            for (Param p : ps) names.add(p.name());
+            for (String k : named.keySet()) {
+                if (!names.contains(k)) {
+                    String near = Suggest.closest(k, names);
+                    throw RbisException.type(f.name + "() has no parameter called '" + k + "'.").error
+                            .hint((near != null ? "Did you mean " + near + ":? " : "") + "Call it as " + signature(f) + ".").raise();
+                }
+            }
+        }
         for (int i = 0; i < ps.size(); i++) {
             Param p = ps.get(i);
             Object v;
@@ -1105,8 +1214,10 @@ public final class Interpreter {
         } finally {
             obj.initialising = false;
         }
-        RFunction start = cls.event("start");
-        if (start != null) callFunction(start.bind(obj), CallArgs.of(this));
+        for (String ev : List.of("start", "init")) {
+            RFunction start = cls.event(ev);
+            if (start != null) callFunction(start.bind(obj), CallArgs.of(this));
+        }
         return obj;
     }
 
@@ -1174,19 +1285,31 @@ public final class Interpreter {
             Gil.sleep(ms);
             throw BreakSignal.INSTANCE;
         }
+        return schedule(ms, "after " + ms + " ms", () -> {
+            if (a.action() instanceof Block b) execStatements(b.stmts(), new Env(env));
+            else eval(a.action(), env);
+        });
+    }
+
+    /**
+     * Runs {@code body} once after {@code ms}, on its own virtual thread under the lock. The program waits for it
+     * before ending, unless it's cancelled. Errors are reported, not thrown (there's nobody to throw them to).
+     */
+    public RTimer schedule(long ms, String label, Runnable body) {
         RTimer timer = new RTimer(ms);
         pendingTimers.incrementAndGet();
+        timer.onCancel = pendingTimers::decrementAndGet;
         Source src = source();
         timer.future = scheduler().schedule(() -> {
+            if (!timer.claim()) return; // cancelled just now
             Thread.ofVirtual().start(() -> {
                 Gil.acquire();
                 CURRENT.set(this);
-                FRAMES.get().push(new Frame("after " + ms + " ms", src));
+                FRAMES.get().push(new Frame(label, src));
                 try {
-                    if (a.action() instanceof Block b) execStatements(b.stmts(), new Env(env));
-                    else eval(a.action(), env);
+                    body.run();
                 } catch (RbisException e) {
-                    ErrorPrinter.print(this, e.error, "in an after timer");
+                    ErrorPrinter.print(this, e.error, "in " + label);
                 } catch (ReturnSignal | BreakSignal | ContinueSignal ignored) {
                     // nothing to return to
                 } finally {
@@ -1196,17 +1319,12 @@ public final class Interpreter {
                 }
             });
         }, ms, TimeUnit.MILLISECONDS);
-        // a cancelled timer no longer keeps the program waiting
-        Thread.ofVirtual().start(() -> {
-            try {
-                timer.future.get();
-            } catch (java.util.concurrent.CancellationException e) {
-                pendingTimers.decrementAndGet();
-            } catch (Exception ignored) {
-                // finished normally: the task itself counted down
-            }
-        });
         return timer;
+    }
+
+    /** Runs {@code body} now on a new virtual thread under the lock (for event deliveries from other threads). */
+    public void runLater(String label, Runnable body) {
+        schedule(0, label, body);
     }
 
     private Object spawn(Spawn s, Env env) {

@@ -51,6 +51,7 @@ try {
 
 pkg.install("steam") or { failed += 1 }  // keep going instead of stopping
 `false` or { print("handled") }          // a failed result counts as false
+$ ping -c1 router or { print("offline") } // a $ line too: the block runs instead of stopping
 `systemctl is-active sshd`.check()       // turn a failed result into a ShellError
 ```
 
@@ -101,7 +102,7 @@ pkg.aur_helper()                            // "paru", "yay" or null
 
 `sudo` is added unless you're already root. A failed install is a `PackageError` (a kind of `ShellError`).
 
-**Dry runs:** `rbis --dry-run setup.rbis` (or `RBIS_DRY_RUN=1`) prints every package command instead of running it.
+**Dry runs:** `rbis --dry-run setup.rbis` (or `RBIS_DRY_RUN=1`) prints every `$` line and package install instead of running it. Backtick commands still run, because scripts read their output to decide what to do (`lspci`, `uname -r`); keep anything that changes the system on a `$` line or in `pkg`.
 
 ## Hardware: sys.hw
 

@@ -79,7 +79,12 @@ public final class Parser {
         Token k = peek();
         if (k.kind() == Kind.SHELL) {
             next();
-            return new ShellLine(pos(k), templateParts(k, true), k.text());
+            Node line = new ShellLine(pos(k), templateParts(k, true), k.text());
+            if (peek().isWord("or") && peek(1).isOp("{")) { // $ cmd or { ... }: a failure runs the block instead
+                Token o = next();
+                return new OrElse(pos(o), line, block());
+            }
+            return line;
         }
         if (k.kind() == Kind.IDENT) {
             switch (k.text()) {
@@ -89,8 +94,11 @@ public final class Parser {
                 case "fn" -> {
                     if (peek(1).kind() == Kind.IDENT) return fnDecl(decorators, vis, isStatic);
                 }
-                case "class", "struct", "behavior", "view" -> {
+                case "class", "struct", "behavior", "view", "script" -> {
                     if (peek(1).kind() == Kind.IDENT) return classDecl(decorators);
+                }
+                case "supervisor" -> {
+                    if (peek(1).kind() == Kind.IDENT) return supervisorDecl();
                 }
                 case "interface" -> {
                     if (peek(1).kind() == Kind.IDENT) return interfaceDecl();
@@ -464,11 +472,20 @@ public final class Parser {
                 next();
                 String event = ident("an event name");
                 List<Param> ps = List.of();
-                if (peek().isOp("(")) {
+                if (event.equals("event") && peek().isOp("(") && peek(1).kind() == Kind.SYMBOL) { // on event(:name, data)
+                    next();
+                    event = "event:" + next().text();
+                    if (peek().isOp(",")) {
+                        next();
+                        ps = params(")", null);
+                    } else {
+                        expectOp(")");
+                    }
+                } else if (peek().isOp("(")) {
                     next();
                     ps = params(")", null);
                 }
-                events.add(new FnDecl(pos(m), event, List.of(), ps, null, block(), decs, null, false, true));
+                events.add(new FnDecl(pos(m), event, List.of(), ps, null, eventBody(), decs, null, false, true));
             } else if (m.isWord("body") && peek(1).isOp("{")) {
                 next();
                 body = block();
@@ -488,6 +505,16 @@ public final class Parser {
     }
 
     /** {@code state Workout { on enter { } fn on_tick() { } on exit { } }} inside a class. */
+    /** An event handler's body: a block, or {@code => expr}. */
+    private Node eventBody() {
+        if (peek().isOp("=>")) {
+            next();
+            skipNewlines();
+            return expr();
+        }
+        return block();
+    }
+
     private ClassDecl stateDecl() {
         Token k = next();
         String name = ident("the state's name");
@@ -508,7 +535,7 @@ public final class Parser {
                     next();
                     ps = params(")", null);
                 }
-                events.add(new FnDecl(pos(m), event, List.of(), ps, null, block(), decs, null, false, true));
+                events.add(new FnDecl(pos(m), event, List.of(), ps, null, eventBody(), decs, null, false, true));
             } else {
                 throw err(m, "A state holds fn methods and on enter / on exit / on event blocks.", null);
             }
@@ -745,6 +772,31 @@ public final class Parser {
         return new Try(pos(k), body, catches, fin);
     }
 
+    private Node supervisorDecl() {
+        Token k = next();
+        String name = ident("the supervisor's name");
+        List<Arg> args = peek().isOp("(") ? callArgs() : List.of();
+        skipNewlines();
+        Token open = expectOp("{");
+        List<Node> children = new ArrayList<>();
+        skipSeparators();
+        while (!peek().isOp("}")) {
+            if (peek().kind() == Kind.EOF) throw err(open, "This { is never closed.", null);
+            Token c = peek();
+            if (!c.isWord("spawn")) {
+                throw err(c, "A supervisor's block lists the tasks it looks after, each as spawn ...",
+                        "For example: spawn sensor_reader()");
+            }
+            next();
+            children.add(peek().isOp("{") ? block() : unary());
+            endStatement();
+            skipSeparators();
+        }
+        next();
+        if (children.isEmpty()) throw err(open, "A supervisor needs at least one spawn.", null);
+        return new Supervisor(pos(k), name, args, children);
+    }
+
     private Node expectStmt() {
         Token k = next();
         Token cmd = next();
@@ -963,14 +1015,28 @@ public final class Parser {
         }
     }
 
+    /** {@code a < b}, and Python-style chains: {@code 0 <= x < 10} means {@code 0 <= x and x < 10}. */
     private Node comparison() {
         Node l = range();
+        List<Node> operands = null;
+        List<Token> ops = null;
         while (peek().isOp("<") || peek().isOp(">") || peek().isOp("<=") || peek().isOp(">=")) {
             Token k = next();
             skipNewlines();
-            l = new Binary(pos(k), k.text(), l, range());
+            Node r = range();
+            if (operands == null) {
+                operands = new ArrayList<>(List.of(l, r));
+                ops = new ArrayList<>(List.of(k));
+            } else {
+                operands.add(r);
+                ops.add(k);
+            }
         }
-        return l;
+        if (operands == null) return l;
+        if (ops.size() == 1) return new Binary(pos(ops.get(0)), ops.get(0).text(), operands.get(0), operands.get(1));
+        List<String> names = new ArrayList<>();
+        for (Token t : ops) names.add(t.text());
+        return new CompareChain(pos(ops.get(0)), operands, names);
     }
 
     private Node range() {
@@ -1125,6 +1191,7 @@ public final class Parser {
                 || n.isOp("||") || n.isOp("==") || n.isOp("!=") || n.isOp("+");
     }
 
+    /** {@code xs[i]}, or a slice {@code xs[from:to]} / {@code xs[from:to:step]}, any part left out (Python-style). */
     private Node indexOrSlice(Node obj, boolean safe) {
         Token open = expectOp("[");
         skipNewlines();
@@ -1134,8 +1201,7 @@ public final class Parser {
         } else if (peek().kind() == Kind.SYMBOL) { // xs[:n] lexes as a symbol
             Token sym = next();
             Node to = new Ident(pos(sym), sym.text());
-            expectOp("]");
-            return new Slice(pos(open), obj, null, to);
+            return new Slice(pos(open), obj, null, to, sliceStep());
         } else {
             from = expr();
             skipNewlines();
@@ -1145,9 +1211,18 @@ public final class Parser {
             }
             next();
         }
-        Node to = peek().isOp("]") ? null : expr();
+        Node to = peek().isOp("]") || peek().isOp(":") ? null : expr();
+        return new Slice(pos(open), obj, from, to, sliceStep());
+    }
+
+    private Node sliceStep() {
+        Node step = null;
+        if (peek().isOp(":")) {
+            next();
+            if (!peek().isOp("]")) step = expr();
+        }
         expectOp("]");
-        return new Slice(pos(open), obj, from, to);
+        return step;
     }
 
     private List<Arg> callArgs() {
@@ -1377,6 +1452,9 @@ public final class Parser {
                     return new Lambda(at, "<fn>", ps, ret, body);
                 }
             }
+            case "peg" -> {
+                if (peek().isOp("{")) return pegLiteral(at);
+            }
             case "chan" -> {
                 TypeRef elem = null;
                 if (peek().isOp("<")) {
@@ -1406,6 +1484,27 @@ public final class Parser {
             return new Call(at, id, List.of(), lambdaBlock(peek())); // VStack { ... }
         }
         return id;
+    }
+
+    private Node pegLiteral(Pos at) {
+        Token open = expectOp("{");
+        List<Entry> parts = new ArrayList<>();
+        boolean save = noBlock;
+        noBlock = false;
+        skipMemberSeparators();
+        while (!peek().isOp("}")) {
+            if (peek().kind() == Kind.EOF) throw err(open, "This peg { is never closed.", null);
+            String label = null;
+            if (peek().kind() == Kind.IDENT && peek(1).isOp(":")) {
+                label = next().text();
+                next();
+            }
+            parts.add(new Entry(label, null, expr()));
+            skipMemberSeparators();
+        }
+        next();
+        noBlock = save;
+        return new PegLit(at, parts);
     }
 
     private boolean isStructLiteralAhead() {
@@ -1512,6 +1611,15 @@ public final class Parser {
         return expr();
     }
 
+    /** A "..." string (maybe with {expr} pieces) as a value. */
+    private Node primaryString() {
+        Token k = next();
+        List<Object> parts = templateParts(k, false);
+        if (parts.size() == 1 && parts.get(0) instanceof String str) return new Lit(pos(k), str);
+        if (parts.isEmpty()) return new Lit(pos(k), "");
+        return new Interp(pos(k), parts);
+    }
+
     private Node tableLiteral(Pos at) {
         List<Entry> entries = new ArrayList<>();
         boolean save = noBlock;
@@ -1528,6 +1636,11 @@ public final class Parser {
                 String key = k.kind() == Kind.STRING ? unescape(k.text()) : k.text();
                 if (k.kind() == Kind.INT) entries.add(new Entry(null, new Lit(pos(k), Long.parseLong(k.text())), expr()));
                 else entries.add(new Entry(key, null, expr()));
+            } else if (k.kind() == Kind.STRING && peek(1).isOp(":")) { // "key {n}": value
+                Node keyExpr = primaryString();
+                expectOp(":");
+                skipNewlines();
+                entries.add(new Entry(null, keyExpr, expr()));
             } else if (k.isOp("[")) { // [expr]: value
                 next();
                 Node keyExpr = expr();
@@ -1537,6 +1650,32 @@ public final class Parser {
                 entries.add(new Entry(null, keyExpr, expr()));
             } else {
                 entries.add(new Entry(null, null, expr()));
+            }
+            if (entries.size() == 1 && peek().isWord("for")) { // {k: v for k, v in pairs}
+                Entry e = entries.get(0);
+                Node key = e.keyExpr() != null ? e.keyExpr()
+                        : e.key() == null ? null
+                        : k.kind() == Kind.IDENT ? new Ident(pos(k), e.key()) : new Lit(pos(k), e.key());
+                if (key == null) throw err(k, "A table comprehension needs key: value before 'for'.", "{name: score for name, score in pairs}");
+                next();
+                List<String> vars = new ArrayList<>();
+                vars.add(ident("a loop variable"));
+                while (peek().isOp(",")) {
+                    next();
+                    vars.add(ident("a loop variable"));
+                }
+                expectWord("in");
+                Node iter = or();
+                Node cond = null;
+                skipNewlines();
+                if (peek().isWord("if")) {
+                    next();
+                    cond = expr();
+                }
+                skipNewlines();
+                expectOp("}");
+                noBlock = save;
+                return new TableComprehension(at, key, e.value(), vars, iter, cond);
             }
             skipNewlines();
             if (!peek().isOp("}")) {
@@ -1914,7 +2053,18 @@ public final class Parser {
                 }
                 throw err(k, "Bad \\u escape.", "Use \\u{1F411} or \\u00e9.");
             }
-            default -> out.append(n); // \\ \" \' \{ \} \$
+            case 'a' -> out.append('\u0007');
+            case 'b' -> out.append('\b');
+            case 'f' -> out.append('\f');
+            case 'v' -> out.append('\u000b');
+            default -> {
+                if (Character.isLetterOrDigit(n)) { // "\d" by mistake would quietly become "d"
+                    throw err(k, "'\\" + n + "' isn't an escape RBIScript knows.",
+                            "For a backslash write \\\\" + n + ", or use a '...' string, where backslashes stay as they are "
+                                    + "(handy for regexes: '\\d+'). Escapes: \\n \\t \\r \\e \\0 \\u{1F411} \\\\ \\\" \\{ \\}");
+                }
+                out.append(n); // \\ \" \' \{ \} \$ and other punctuation
+            }
         }
         return i + 2;
     }

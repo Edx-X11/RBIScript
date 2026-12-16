@@ -31,11 +31,13 @@ print(install_all(["steam", "alcom-bin"], aur: true) == 0 ? "All done ✿" : "So
   lambdas, comprehensions, `|>` pipelines, ranges, units of measure, exact decimals and null safety.
 - **Shell first**: `$ cmd` lines stop the script when they fail; `` `cmd` `` captures `.out`, `.err` and `.code`;
   `{values}` are quoted for you so spaces and quotes can't break a command.
-- **Concurrency**: `spawn`, `await`, Go-style channels, Lua-style coroutines and Udon-style `after 5.sec => ...`.
+- **Concurrency**: `spawn`, `await`, Go-style channels, Lua-style coroutines, `after 5.sec => ...` delays and
+  Erlang-style supervisors that restart failed tasks.
 - **RBI built in**: `rbi.crate` packs and verifies `.rbicrate` files, `rbi.weather` reads EDX Live Weather,
   `rbi.baafetch` shows your machine beside a Baa and `rbi.rose` colours text in E_DX Rose.
-- **VRChat-shaped**: `behavior` blocks with `on interact`, `@synced` fields and `on_change` hooks, run in a local
-  simulator so world logic can be tried outside Unity.
+- **Event-driven**: ideas from Udon (events by name, `@synced` changes published with `sync()`, ownership),
+  Papyrus-style `script`s woken by timers and system events (power, battery, network), and class `state`s.
+- **Parsing built in**: Janet-style `peg { }` grammars with named captures instead of unreadable regexes.
 - **Tooling**: an interactive prompt, `rbis check`, `rbis test` (with `test "..." { }` blocks), friendly errors that
   point at the exact spot, and a VS Code extension.
 

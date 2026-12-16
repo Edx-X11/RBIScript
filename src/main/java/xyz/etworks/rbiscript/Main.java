@@ -27,6 +27,7 @@ public final class Main {
               rbis                       start the interactive prompt (REPL)
               rbis FILE.rbis [ARGS...]   run a script (ARGS are in sys.args)
               rbis -e "CODE"             run a line of code
+              rbis - [ARGS...]           run a script read from stdin
               rbis check FILE...         check files for mistakes without running them
               rbis test [PATH...]        run tests: test blocks, @test functions and .out/.err files
               rbis ast FILE              show how a file is read (for debugging the language)
@@ -35,7 +36,7 @@ public final class Main {
 
             options:
               --no-color                 plain output (also NO_COLOR=1 or when output isn't a terminal)
-              --dry-run                  print package commands instead of running them (RBIS_DRY_RUN=1)
+              --dry-run                  print $ commands and package installs instead of running them (RBIS_DRY_RUN=1)
 
             docs: https://script.etworks.xyz   ·   source: https://github.com/Edx-X11/RBIScript
             """;
@@ -58,7 +59,7 @@ public final class Main {
 
     static int run(String[] argv) {
         List<String> args = new ArrayList<>(List.of(argv));
-        boolean color = System.console() != null && System.getenv("NO_COLOR") == null && !"dumb".equals(System.getenv("TERM"));
+        boolean color = colourByDefault();
         List<String> rest = new ArrayList<>();
         boolean dryRun = false;
         for (int i = 0; i < args.size(); i++) {
@@ -68,12 +69,12 @@ public final class Main {
             else if (rest.isEmpty() && a.equals("--dry-run")) dryRun = true;
             else rest.add(a);
         }
-        PrintStream out = new PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), true, StandardCharsets.UTF_8);
-        PrintStream err = new PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.err), true, StandardCharsets.UTF_8);
-        if (rest.isEmpty()) {
-            if (System.console() == null) return runStdin(out, err, color);
-            return new Repl(out, err, color).run();
-        }
+        PrintStream out = new TerminalStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), outputCharset("stdout.encoding"));
+        PrintStream err = new TerminalStream(new java.io.FileOutputStream(java.io.FileDescriptor.err), outputCharset("stderr.encoding"));
+        System.setOut(out);   // anything else that prints (Java's own messages) uses the same encoding
+        System.setErr(err);
+        // No arguments: the prompt. (Not System.console(): it's null in Git Bash, mintty and some IDE terminals.)
+        if (rest.isEmpty()) return new Repl(out, err, color).run();
         String cmd = rest.get(0);
         switch (cmd) {
             case "help", "--help", "-h" -> {
@@ -86,6 +87,11 @@ public final class Main {
             }
             case "repl" -> {
                 return new Repl(out, err, color).run();
+            }
+            case "-" -> { // rbis - : read the script from stdin (cat setup.rbis | rbis -)
+                Interpreter in = new Interpreter(out, err, color);
+                in.scriptArgs.addAll(rest.subList(1, rest.size()));
+                return runStdin(in);
             }
             case "check" -> {
                 return check(rest.subList(1, rest.size()), out, err, color);
@@ -153,14 +159,51 @@ public final class Main {
         }
     }
 
-    private static int runStdin(PrintStream out, PrintStream err, boolean color) {
+    private static int runStdin(Interpreter in) {
         try {
             String text = new String(System.in.readAllBytes(), StandardCharsets.UTF_8);
-            return execute(new Interpreter(out, err, color), new Source("<stdin>", null, text));
+            return execute(in, new Source("<stdin>", null, text));
         } catch (IOException e) {
-            err.println("rbis: can't read the script from stdin: " + e.getMessage());
+            in.err.println("rbis: can't read the script from stdin: " + e.getMessage());
             return 2;
         }
+    }
+
+    /**
+     * Colour when writing to a terminal that shows it: a real console, or (when Java can't tell, as in Git Bash and
+     * mintty) a terminal that says what it is. On Windows only terminals known to understand colour codes get them.
+     * NO_COLOR turns it off; RBIS_COLOR=1 turns it on.
+     */
+    static boolean colourByDefault() {
+        if (System.getenv("NO_COLOR") != null) return false;
+        if ("1".equals(System.getenv("RBIS_COLOR")) || "always".equals(System.getenv("RBIS_COLOR"))) return true;
+        String term = System.getenv("TERM");
+        if ("dumb".equals(term)) return false;
+        boolean windows = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("win");
+        if (windows) {
+            return System.getenv("WT_SESSION") != null || System.getenv("TERM_PROGRAM") != null || term != null
+                    || "ON".equalsIgnoreCase(System.getenv("ConEmuANSI")) || System.getenv("ANSICON") != null;
+        }
+        return System.console() != null || (term != null && System.getenv("TERM_PROGRAM") != null);
+    }
+
+    /**
+     * The encoding to talk to the terminal in. A real Windows console uses its code page (Java reports it as
+     * stdout.encoding / stdin.encoding; the rbis.cmd launcher switches it to UTF-8). Everywhere else, including
+     * Git Bash, pipes and files, it's UTF-8.
+     */
+    public static java.nio.charset.Charset outputCharset(String property) {
+        boolean windows = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("win");
+        if (windows && System.console() != null) {
+            String name = System.getProperty(property);
+            if (name == null || name.isBlank()) name = System.getProperty("sun." + property); // older name
+            try {
+                if (name != null && !name.isBlank()) return java.nio.charset.Charset.forName(name);
+            } catch (RuntimeException ignored) {
+                // unknown name: fall back to UTF-8
+            }
+        }
+        return StandardCharsets.UTF_8;
     }
 
     private static int check(List<String> files, PrintStream out, PrintStream err, boolean color) {

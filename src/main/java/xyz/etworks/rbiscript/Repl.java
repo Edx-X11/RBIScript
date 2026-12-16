@@ -34,12 +34,14 @@ final class Repl {
     int run() {
         PrintStream out = in.out;
         out.println(in.colour("#e7a3ad", "RBIScript " + Version.VERSION) + in.colour("#9e8c99", "  ·  :help for help, :quit to leave"));
-        BufferedReader reader = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        java.nio.charset.Charset cs = Main.outputCharset("stdin.encoding");
+        BufferedReader reader = new BufferedReader(new InputStreamReader(System.in, cs));
         StringBuilder chunk = new StringBuilder();
         int n = 0;
         while (true) {
             out.print(chunk.isEmpty() ? in.colour("#e7a3ad", "rbis› ") : in.colour("#9e8c99", "  ... "));
-            out.flush();
+            out.flush();             // the prompt must show before readLine blocks (Windows terminals buffer it)
+            System.out.flush();
             String line;
             try {
                 line = reader.readLine();

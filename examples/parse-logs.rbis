@@ -1,0 +1,36 @@
+#!/usr/bin/env rbis
+// Janet-style PEG grammars instead of unreadable regexes: pull fields out of log lines.
+//   rbis parse-logs.rbis               (uses the sample below)
+//   journalctl -n 200 | rbis parse-logs.rbis -
+import rbi.rose
+
+let entry = peg {
+    time: capture(digits + ":" + digits + ":" + digits),
+    space,
+    level: "[" + capture(word) + "]",
+    space,
+    unit: capture(until(":")),
+    ":", ws,
+    message: capture(rest)
+}
+
+let sample = """
+    12:01:07 [info] sddm: greeter started
+    12:01:09 [warn] pipewire: no default sink yet
+    12:02:44 [error] steam: runtime update failed
+    not a log line
+    12:03:00 [info] nvidia: driver 560 loaded
+    """
+
+let text = sys.args.first() == "-" ? (input() ?? "") : sample
+let levels = {info: rose.sky, warn: rose.gold, error: rose.red}
+var counts = {}
+
+for line in text.lines() {
+    let e = entry.match(line)
+    if e == null { continue }
+    counts[e.level] = (counts.get(e.level) ?? 0) + 1
+    let paint = levels.get(e.level) ?? rose.dim
+    print(rose.dim(e.time), paint(e.level.pad_right(5)), rose.pink(e.unit), e.message)
+}
+print(rose.dim("\n" + counts.items().map(p => "{p[0]}: {p[1]}").join(" · ")))

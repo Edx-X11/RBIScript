@@ -1,0 +1,18 @@
+[2, 3, 4]
+60
+[1, 1]
+handled
+ran
+nothing came
+null
+7
+[2, 3, 4] [1, 2, 3] [3, 2, 1] [0, 2, 4] olléh [4, 2, 0]
+800 null null
+true true false true 1
+{a: 2, b: 4}
+{x0: 0, x2: 2}
+:ready
+:suspended
+:done
+2026-12 2026 12 4 null a X b ["a", "b", "c"]
+tab	here {braces} \ "quoted"

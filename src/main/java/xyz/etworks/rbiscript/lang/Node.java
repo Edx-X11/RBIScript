@@ -96,6 +96,10 @@ public sealed interface Node {
     record Comprehension(Pos pos, Node expr, List<String> vars, Node iter, Node cond) implements Node {
     }
 
+    /** {@code {key: value for k, v in table if cond}}. */
+    record TableComprehension(Pos pos, Node key, Node value, List<String> vars, Node iter, Node cond) implements Node {
+    }
+
     record TableLit(Pos pos, List<Entry> entries) implements Node {
     }
 
@@ -127,7 +131,11 @@ public sealed interface Node {
     record Index(Pos pos, Node obj, Node index, boolean safe) implements Node {
     }
 
-    record Slice(Pos pos, Node obj, Node from, Node to) implements Node {
+    record Slice(Pos pos, Node obj, Node from, Node to, Node step) implements Node {
+    }
+
+    /** {@code a < b <= c}: each middle value is worked out once. */
+    record CompareChain(Pos pos, List<Node> operands, List<String> ops) implements Node {
     }
 
     record Propagate(Pos pos, Node e) implements Node {
@@ -198,6 +206,14 @@ public sealed interface Node {
     record ClassDecl(Pos pos, String kind, String name, List<String> generics, List<TypeRef> supers,
                      List<VarDecl> fields, List<FnDecl> methods, FnDecl init, List<FnDecl> events, Block body,
                      List<Decorator> decorators, List<ClassDecl> states) implements Node {
+    }
+
+    /** {@code peg { name: capture(digits), space, "bpm" }}: a parsing-expression grammar, Janet-style. */
+    record PegLit(Pos pos, List<Entry> parts) implements Node {
+    }
+
+    /** Erlang-style {@code supervisor Name(strategy: :one_for_one, max_restarts: 5) { spawn worker() }}. */
+    record Supervisor(Pos pos, String name, List<Arg> args, List<Node> children) implements Node {
     }
 
     /** {@code x |> f(args)}: f(x, args), or x.f(args) when f isn't a function in scope. */

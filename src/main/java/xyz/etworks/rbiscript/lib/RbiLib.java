@@ -398,7 +398,7 @@ final class RbiLib {
     static final String HERE = "https://edx-weather.m-simpson-unix.workers.dev/";
 
     static RModule weather(Interpreter in) {
-        RModule m = new RModule("weather", "live weather from EDX Live Weather (same data as the VRChat board and rbi weather)");
+        RModule m = new RModule("weather", "live weather from EDX Live Weather (same data as the weather board and rbi weather)");
         m.fn("places", a -> {
             List<Object> out = new ArrayList<>();
             for (Object p : places(fetch(PLACES))) out.add(((RTable) p).get("name"));

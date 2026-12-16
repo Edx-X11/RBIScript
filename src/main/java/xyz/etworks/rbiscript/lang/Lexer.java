@@ -157,6 +157,7 @@ public final class Lexer {
                 advance();
                 continue;
             }
+            if (depth == 0 && (ch == ' ' || ch == '\t') && orBlockAhead()) break; // $ cmd or { ... }
             if (ch == '{') depth++;
             if (ch == '}') {
                 if (depth == 0) break;
@@ -192,6 +193,17 @@ public final class Lexer {
             brackets.push('{');
             add(Kind.OP, "{", null, line, col, true);
         }
+    }
+
+    /** At blanks followed by {@code or {}: the end of a {@code $ cmd or { ... }} command. */
+    private boolean orBlockAhead() {
+        int j = i;
+        while (j < s.length() && (s.charAt(j) == ' ' || s.charAt(j) == '\t')) j++;
+        if (!s.startsWith("or", j)) return false;
+        j += 2;
+        int blanks = j;
+        while (j < s.length() && (s.charAt(j) == ' ' || s.charAt(j) == '\t')) j++;
+        return j > blanks && j < s.length() && s.charAt(j) == '{';
     }
 
     private void backtick(int l, int c, boolean space) {

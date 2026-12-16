@@ -1,0 +1,3 @@
+TypeError
+greet() has no parameter called 'nmae'.
+Did you mean name:?

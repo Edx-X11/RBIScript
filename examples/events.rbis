@@ -1,0 +1,35 @@
+#!/usr/bin/env rbis
+// Ideas borrowed from VRChat's Udon, for ordinary programs: events sent by name, @synced fields whose changes are
+// published together with sync(), ownership between tasks, and delays with `after`.
+
+behavior Door {
+    @synced var is_open: Bool = false on_change(open) {
+        print(open ? "🚪 the door swings open" : "🚪 the door closes")
+    }
+    @synced var opened_by = ""
+
+    on use(String who) {
+        take_ownership(self) unless is_owner(self)
+        is_open = !is_open
+        opened_by = who
+        sync(self)                    // tells every observer what changed, in one go
+    }
+}
+
+behavior Alarm {
+    fn arm() {
+        print("⏰ armed")
+        after 1.sec => ring()
+        after 30.frames => print("  ...tick")
+    }
+    @networked fn ring() => print("🔔 ring!")   // @networked: can also be triggered by name
+}
+
+let door = Door()
+door.observe { |changes| print("  changed: {changes}") }
+door.emit(:use, "RedBaa")
+door.emit(:use, "BlueBaa")
+
+let alarm = Alarm()
+alarm.arm()
+after 1500.ms => alarm.emit(:ring)        // send the event by name, like Udon's SendCustomEvent

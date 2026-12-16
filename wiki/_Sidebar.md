@@ -6,7 +6,7 @@
 - [[Shell and System]]
 - [[Standard Library]]
 - [[RBI Modules]]
-- [[Behaviors Views and States]]
+- [[Behaviors, scripts and views|Behaviors-Views-and-States]]
 - [[Errors and Testing]]
 - [[Grammar and Internals]]
 - [[Roadmap and Contributing]]

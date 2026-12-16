@@ -55,7 +55,7 @@ var got = []
 for v in ch { got.push(v) }
 print(got)
 
-// after (Udon-style delays)
+// after: delays
 var log = []
 after 120.ms => log.push("second")
 after 10.ms => log.push("first")

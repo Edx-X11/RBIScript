@@ -1,5 +1,5 @@
 (* ==========================================================================
-   RBIScript grammar (v0.1)
+   RBIScript grammar (v0.2)
    Started from E_DX's draft grammar; this is what the rbis parser reads today.
    Newlines end statements, except inside ( ) and [ ], after an operator or
    comma, and before a line that starts with "." "?." or "|>".
@@ -15,8 +15,8 @@ ModulePath      = IDENT { "." IDENT } ;
 
 (* 2. STATEMENTS *)
 Statement       = ImportStmt | VarDecl | FnDecl | ClassDecl | StructDecl | EnumDecl
-                | InterfaceDecl | ImplDecl | TypeAlias | BehaviorDecl | ViewDecl
-                | TestDecl | IfStmt | ForStmt | WhileStmt | LoopStmt | TryStmt
+                | InterfaceDecl | ImplDecl | TypeAlias | BehaviorDecl | ViewDecl | ScriptDecl
+                | SupervisorDecl | TestDecl | IfStmt | ForStmt | WhileStmt | LoopStmt | TryStmt
                 | ReturnStmt | BreakStmt | ContinueStmt | ThrowStmt | DeferStmt
                 | UnsafeBlock | UsingStmt | ExpectStmt | ShellStmt | ExprStmt ;
 
@@ -38,11 +38,14 @@ ClassDecl       = { Decorator } ( "class" | "struct" ) IDENT [ GenericParams ]
                   { ( ":" | "implements" | "extends" | "," ) Type } "{" { Member } "}" ;
 BehaviorDecl    = { Decorator } "behavior" IDENT "{" { Member } "}" ;
 ViewDecl        = "view" IDENT "{" { Member } "}" ;
+ScriptDecl      = { Decorator } "script" IDENT "{" { Member } "}" ;        (* starts where it's written *)
+SupervisorDecl  = "supervisor" IDENT [ "(" [ ArgList ] ")" ] "{" { "spawn" ( Block | UnaryExpr ) Separator } "}" ;
 Member          = VarDecl | FieldDecl | FnDecl | InitDecl | EventHandler | BodyBlock | StateDecl | Separator | "," ;
 FieldDecl       = { Decorator } [ Visibility ] [ "readonly" ] IDENT ":" Type [ Accessors ] [ "=" Expr ] ;
 Accessors       = "{" { ( "get" | "set" ) [ ";" ] } "}" ;
 InitDecl        = "init" "(" [ ParamList ] ")" Block ;
-EventHandler    = "on" IDENT [ "(" [ ParamList ] ")" ] Block ;
+EventHandler    = "on" ( "event" "(" SYMBOL_LIT [ "," ParamList ] ")" | IDENT [ "(" [ ParamList ] ")" ] )
+                  ( Block | "=>" Expr ) ;
 BodyBlock       = "body" Block ;
 StateDecl       = "state" IDENT "{" { FnDecl | EventHandler } "}" ;
 
@@ -86,7 +89,7 @@ UnsafeBlock     = "unsafe" Block ;
 UsingStmt       = "using" [ "(" ] [ "var" | "let" ] IDENT "=" Expr [ ")" ] Block ;
 
 (* 5. SHELL *)
-ShellStmt       = "$" WS ShellToken { ShellToken } Newline ;               (* fails fast: ShellError *)
+ShellStmt       = "$" WS ShellToken { ShellToken } [ "or" Block ] Newline ;  (* fails fast: ShellError, unless or { } *)
 ShellToken      = SHELL_TEXT | "{" Expr "}" ;                              (* values are quoted for the shell *)
 BacktickCmd     = "`" { SHELL_TEXT | "{" Expr "}" } "`" ;                  (* captures .out .err .code *)
 ExpectStmt      = "expect" ( "$" ShellToken { ShellToken } | STRING_LIT ) [ "timeout" Expr ]
@@ -104,7 +107,7 @@ OrExpr          = AndExpr { ( "||" | "or" ) ( AndExpr | Block ) } ;        (* "o
 AndExpr         = NotExpr { ( "&&" | "and" ) NotExpr } ;
 NotExpr         = "not" NotExpr | EqualityExpr ;
 EqualityExpr    = CompareExpr { ( "==" | "!=" | "in" | "not" "in" ) CompareExpr | "is" [ "not" ] Type } ;
-CompareExpr     = RangeExpr { ( "<" | ">" | "<=" | ">=" ) RangeExpr } ;
+CompareExpr     = RangeExpr { ( "<" | ">" | "<=" | ">=" ) RangeExpr } ;    (* a < b < c chains, Python-style *)
 RangeExpr       = BitOrExpr [ ( ".." | "..<" ) BitOrExpr ] ;               (* .. includes the end *)
 BitOrExpr       = BitXorExpr { "|" BitXorExpr } ;
 BitXorExpr      = BitAndExpr { "^" BitAndExpr } ;
@@ -120,7 +123,7 @@ PowerExpr       = PostfixExpr [ "**" UnaryExpr ] ;
 PostfixExpr     = PrimaryExpr { CallSuffix | MemberSuffix | IndexSuffix | "?" } ;
 CallSuffix      = "(" [ ArgList ] ")" [ LambdaBlock ] ;                    (* no space before "(" *)
 MemberSuffix    = ( "." | "?." ) IDENT [ LambdaBlock ] ;
-IndexSuffix     = "[" ( Expr | [ Expr ] ":" [ Expr ] ) "]" ;               (* index or slice *)
+IndexSuffix     = "[" ( Expr | [ Expr ] ":" [ Expr ] [ ":" [ Expr ] ] ) "]" ;   (* index, or slice start:end:step *)
 ArgList         = Arg { "," Arg } [ "," ] ;
 Arg             = [ "..." ] [ IDENT ":" ] Expr ;                           (* an Expr with _ becomes a lambda *)
 
@@ -128,11 +131,13 @@ Arg             = [ "..." ] [ IDENT ":" ] Expr ;                           (* an
 PrimaryExpr     = Literal | IDENT | "self" | "this" | "super" | "$" IDENT
                 | "(" Expr ")" | TupleLiteral | ListLiteral | TableLiteral | StructLiteral
                 | BacktickCmd | LambdaExpr | AnonFn | MatchExpr | DelayedExpr | CoroutineExpr
-                | ChanExpr | "new" PostfixExpr ;
+                | ChanExpr | PegExpr | "new" PostfixExpr ;
+PegExpr         = "peg" "{" { [ IDENT ":" ] Expr ( "," | Newline ) } "}" ;   (* pieces in order; name: labels a capture *)
 TupleLiteral    = "(" [ Expr "," [ Expr { "," Expr } ] ] ")" ;
 ListLiteral     = "[" Expr "for" IDENT { "," IDENT } "in" Expr [ "if" Expr ] "]"
                 | "[" [ [ "..." ] Expr { "," [ "..." ] Expr } [ "," ] ] "]" ;
-TableLiteral    = "{" [ TableEntry { "," TableEntry } [ "," ] ] "}" ;
+TableLiteral    = "{" [ TableEntry { "," TableEntry } [ "," ] ] "}"
+                | "{" Expr ":" Expr "for" IDENT { "," IDENT } "in" Expr [ "if" Expr ] "}" ;   (* comprehension *)
 TableEntry      = [ ( IDENT | STRING_LIT | INT_LIT | "[" Expr "]" ) ":" ] Expr ;
 StructLiteral   = UPPER_IDENT "{" [ IDENT ":" Expr { "," IDENT ":" Expr } [ "," ] ] "}" ;
 LambdaExpr      = IDENT "=>" ( Expr | Block ) | "(" [ ParamList ] ")" "=>" ( Expr | Block ) ;

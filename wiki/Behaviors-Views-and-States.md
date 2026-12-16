@@ -1,60 +1,121 @@
-# Behaviors, views and states
+# Behaviors, scripts, supervisors, views and states
 
-RBIScript borrows three ideas from game and app engines: Udon-style **behaviors** for VRChat world logic,
-SwiftUI-style **views**, and WitcherScript-style **states**.
+RBIScript borrows ideas from game engines and long-running systems, for ordinary programs: **behaviors** take
+ideas from VRChat's Udon, **scripts** from Bethesda's Papyrus, **supervisors** from Erlang, **views** from SwiftUI
+and **states** from WitcherScript. None of them need those engines; they're just good ways to write event-driven
+code.
 
-## Behaviors (VRChat / Udon)
+## Behaviors (ideas from Udon)
+
+A `behavior` is a class built around events. Udon taught three useful habits: send events **by name**, publish
+changes to shared state **together**, and say **who owns** an object.
 
 ```rbis
-behavior DoorController {
-    @synced(smooth)
-    var is_open: Bool = false on_change(open) {
-        animate_door(open)
+behavior Door {
+    @synced var is_open: Bool = false on_change(open) {
+        print(open ? "opening" : "closing")
     }
+    @synced var opened_by = ""
 
-    fn animate_door(bool open) => print(open ? "opening" : "closing")
-
-    on interact(player: Player) {
+    on use(String who) {
         take_ownership(self) unless is_owner(self)
         is_open = !is_open
-        sync(self)                       // RequestSerialization()
-    }
-}
-
-behavior BombTimer {
-    fn arm() {
-        after 5.0.sec => self.explode()
-        after 10.frames => self.flash_light()
+        opened_by = who
+        sync(self)
     }
 
-    @networked(target: :all)
-    fn explode() { play_sound(:boom) }
+    @networked fn ring() => print("ding")
 }
+
+let door = Door()                                   // runs `on start`, if there is one
+door.observe { |changes| print("changed: {changes}") }
+door.emit(:use, "RedBaa")                           // changed: {is_open: true, opened_by: "RedBaa"}
+door.emit(:ring)                                    // @networked methods can be sent by name too
 ```
 
-- `on start` runs when the behavior is made; `on <event>(...)` handles anything else (`interact`, `pickup`,
-  `player_joined`...).
-- `on_change(new_value) { }` runs whenever a field (or a top-level `var`) gets a different value.
-- `@synced`, `@expose` and `@networked(target: :all)` mark what the Udon version will sync, show in the inspector and
-  send over the network.
-- `after 5.sec => ...` and `after 10.frames => ...` delay code without blocking.
+- **Events.** `on name(...) { }` handles an event; `obj.emit(:name, args)` (or `emit(obj, :name, ...)`) sends one.
+  A method marked `@networked` or `@event` can also be reached by name, like Udon's SendCustomEvent. An event
+  nobody handles does nothing.
+- **`on_change(value) { }`** runs whenever a field (or a top-level `var`) gets a different value.
+- **`@synced` and `sync()`.** Changes to `@synced` fields are collected; `sync(obj)` hands them, as one table, to
+  everything that called `obj.observe(fn)`, and returns them. `obj.pending_changes` shows what's waiting.
+  `observe` returns a function that stops observing.
+- **Ownership.** Whoever makes an object owns it. In programs with `spawn`, `take_ownership(obj)` makes the
+  current task the owner, `is_owner(obj)` asks, and `release_ownership(obj)` lets go. It's a convention, not a
+  lock: use it to agree which task changes what.
+- **`after 5.sec => ...`** and `after 10.frames => ...` (60 frames a second) delay code without blocking.
+- **`@expose`** fields can be filled by name when the object is made: `Mirror(target: lamp)`.
 
-### The local simulator
+## Scripts (ideas from Papyrus)
 
-`rbis` can't talk to VRChat, so behaviors run in a small **single-player simulator** where you are always the
-owner. That's enough to sketch and test logic away from Unity:
+A `script` starts by itself where it's written, then sleeps until a timer or an event wakes it. While it's waiting
+for system events, the program keeps running (Ctrl+C stops it).
 
 ```rbis
-let door = DoorController()                         // runs `on start`
-door.emit(:interact, Player { name: "RedBaa" })     // fire an event
-print(door.is_open, door.syncs)                     // true 1
-let mirror = MirrorToggle(mirror_obj: { active: false })   // fill @expose fields by name, like the inspector
+script BatteryWatcher {
+    @prop var every = 60.sec
+
+    on init {
+        self.register_timer(every)
+        self.register_event(:power_cable_unplugged, :battery_low)
+    }
+
+    on timer {
+        check_battery_health()
+        self.register_timer(every)                  // schedule the next check
+    }
+
+    on event(:power_cable_unplugged) {
+        $ powerprofilesctl set power-saver
+    }
+
+    on event(:battery_low, int pct) => print("battery at {pct}%")
+}
 ```
 
-`sync(obj)` counts syncs (`obj.syncs`), `take_ownership`/`release_ownership`/`is_owner` track ownership, and
-`@networked` methods run locally. Compiling behaviors to UdonSharp for real worlds is on the [[Roadmap and Contributing|roadmap]].
+- `on init` runs when the script starts. `BatteryWatcher.instance` is the running script.
+- `self.register_timer(delay)` fires `on timer` once after the delay (register again to repeat);
+  `self.cancel_timer()` stops it.
+- `self.register_event(:a, :b)` subscribes to named events and `self.unregister_event(:a)` stops;
+  `on event(:name, args) { }` handles them. A short handler can be `=> expression`.
+- `@prop` marks a setting, like a Papyrus property.
 
-## Views (SwiftUI-style)
+**Events.** Anything can send an event: `events.send(:deploy_done, version)` delivers it straight away and says how
+many handlers got it. `events.on(:name) { |data| ... }` listens without a script, and
+`events.wait(:name, timeout: 30.sec)` waits for the next one. These come from the system by themselves, checked
+every two seconds while someone listens:
+
+| Event | When |
+| --- | --- |
+| `:power_cable_unplugged`, `:power_cable_plugged` | Mains power changes (Linux, from `/sys/class/power_supply`) |
+| `:battery_low` | The battery drops below 15% (Linux); passes the percentage |
+| `:network_down`, `:network_up` | Every network link but loopback goes down, or one comes back |
+
+`net.wait_for_link(timeout: 10.sec)` waits for a network link the same way (true or false), and `net.online()`,
+`net.local_ip()` and `net.interfaces()` describe the links.
+
+## Supervisors (ideas from Erlang)
+
+A supervisor looks after tasks and starts them again when they fail:
+
+```rbis
+supervisor HealthDaemon(strategy: :one_for_one, max_restarts: 5, within: 60.sec) {
+    spawn sensor_reader()
+    spawn cloud_sync_worker()
+}
+
+HealthDaemon.wait()          // or let it run; the program waits for it anyway
+```
+
+- A failed task is reported and started again, waiting a little longer each time (0.2 s, 0.4 s ... up to 5 s).
+- More than `max_restarts` restarts within `within` (60 seconds unless you say) and the supervisor gives up,
+  stops its other tasks and reports it.
+- A task that finishes normally stays finished, unless `restart: :always`.
+- The handle has `.status` (`:running`, `:finished`, `:stopped` or `:failed`), `.restarts()`, `.stop()` and
+  `.wait()`.
+- `:one_for_one` (restart just the task that failed) is the strategy there is so far.
+
+## Views (ideas from SwiftUI)
 
 ```rbis
 view HeartRateMonitor {
@@ -82,7 +143,7 @@ Pieces: `VStack`, `HStack`, `ZStack`, `Group`, `Section`, `Text`, `Label`, `Butt
 `.padding()` and friends. In `rbis`, views are drawn as text, which makes them easy to test (`press` returns
 the new drawing). A graphical renderer for RBI OS apps is on the roadmap.
 
-## States (WitcherScript-style)
+## States (ideas from WitcherScript)
 
 A class can have states. While one is active, its methods and events replace the class's own, and switching runs
 `on exit` and `on enter`:

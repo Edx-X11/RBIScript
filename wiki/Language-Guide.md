@@ -1,7 +1,7 @@
 # Language guide
 
 RBIScript takes Python's ease, C#'s and Java's structure, and good ideas from Rust, TypeScript, Ruby, Lua, Go,
-Swift and Udon. Everything on this page runs in `rbis` today.
+Swift, Janet, Erlang and VRChat's Udon. Everything on this page runs in `rbis` today.
 
 ## Comments and lines
 
@@ -137,7 +137,14 @@ let size = match n {
 }
 ```
 
-Comprehensions: `[x * x for x in nums if x % 2 == 0]`, `[k for k, v in pairs]`.
+Comprehensions: `[x * x for x in nums if x % 2 == 0]`, `[k for k, v in pairs]`, and for tables
+`{name: score * 2 for name, score in scores}`.
+
+Comparisons chain, Python-style: `0 <= volume <= 100` means `0 <= volume and volume <= 100`, with `volume` worked
+out once.
+
+Slices take any of start, end and step: `xs[1:3]`, `xs[2:]`, `xs[:-1]`, `xs[::2]` (every other item) and
+`xs[::-1]` (reversed). They work on lists, tuples and strings.
 
 ## Collections
 
@@ -229,6 +236,13 @@ carry their fields (`state.code`), `.variant` and `.ordinal`. `for c in Colour {
 Patterns: `_`, literals, ranges (`1..9`, `"a".."m"`), `:symbols`, `A | B`, `Variant(p, q)`, `[a, b, ..rest]`,
 `Int n` (a type test that binds) and guards (`x if x > 3`).
 
+## Strings and escapes
+
+`"..."` strings fill in `{expr}` pieces and understand the escapes `\n \t \r \e \0 \a \b \f \v \u{1F411}
+\u00e9 \\ \" \{ \}`. Any other backslash-letter, like `"\d"`, is a mistake RBIScript points out instead of
+quietly dropping the backslash. `'...'` strings keep every character as it is, which suits regexes:
+`regex('\d+')`.
+
 ## Null safety
 
 ```rbis
@@ -248,6 +262,8 @@ let [r1, r2] = await [a, b]
 let ch = chan<Int>(buffer: 10)                       // Go-style channel
 spawn { for i in 1..5 { ch <- i }; ch.close() }
 for v in ch { print(v) }
+let v = ch.recv(timeout: 2.sec) or { "nothing yet" }  // TimeoutError when it's quiet
+ch.try_recv()                                        // a value that's already waiting, or null
 
 let talk = coroutine {                               // Lua-style coroutine
     yield("Hello, traveler!")
@@ -255,8 +271,9 @@ let talk = coroutine {                               // Lua-style coroutine
     return "Safe travels."
 }
 talk.resume()                                        // "Hello, traveler!"
+talk.status                                          // :ready, :suspended or :done
 
-after 5.sec => print("later")                        // Udon-style delay (returns a timer: .cancel())
+after 5.sec => print("later")                        // a delay (returns a timer: .cancel())
 loop { check(); after 1.sec => continue }            // pause a loop
 sleep(250.ms)
 ```
@@ -264,6 +281,49 @@ sleep(250.ms)
 Tasks, timers and coroutines take turns on one lock (like Python), so lists and objects are never half-changed.
 Anything that waits (a command, a download, `sleep`, a channel, `await`) lets the others run meanwhile. A program
 waits for its `after` timers before it ends.
+
+Supervisors restart tasks that fail; see [[Behaviors, scripts and views|Behaviors-Views-and-States]].
+
+## Parsing with PEGs
+
+`peg { }` builds a parser from readable pieces (ideas from Janet), instead of a regex:
+
+```rbis
+let sensor = peg {
+    bpm: capture(digits),
+    space, "bpm", space,
+    status: "[" + capture(word) + "]"
+}
+let data = sensor.match("78 bpm [resting]")
+data.bpm        // "78"
+data.status     // "resting"
+```
+
+Pieces inside a `peg { }` are joined in order. `name: piece` names what it captures (or, with no `capture`, the
+text it matched). `+` joins, `|` tries each option in turn, `p * 3` repeats exactly, and `!p` means "not followed
+by p".
+
+| Pieces | |
+| --- | --- |
+| Text | `"bpm"`, `lit("x")` |
+| Characters | `digit digits letter letters alnum word upper lower hex any` |
+| Spacing | `space` (spaces or tabs), `spaces` (any whitespace), `ws` (maybe none), `newline`, `eol`, `end` |
+| Ready-made | `int number quoted ipv4 line rest` |
+| Combinators | `capture(p) many(p) some(p) opt(p) between(min, max, p) until(p) ahead(p) sep_by(p, sep) one_of(a, b) set("abc") range("a", "z") re("regex")` |
+
+A match gives a table: named captures by name, unnamed ones in order (`m[0]`, `m[1]`, or `m.list`), plus
+`matched` and `at`.
+
+| Method | What it does |
+| --- | --- |
+| `p.match(text)` | The whole text must match (`partial: true` for just the start); null if it doesn't |
+| `p.test(text)` | true or false |
+| `p.find(text)` | The first match anywhere |
+| `p.find_all(text)` | Every match |
+| `p.replace(text, with)` | Replace every match with text, or with what a function returns for it |
+
+Matching is PEG-style: options are tried in order and the first that fits wins, and repetition takes as much as it
+can.
 
 ## Units of measure
 

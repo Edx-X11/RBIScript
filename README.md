@@ -117,7 +117,8 @@ let dose: dec = 12.50d + 0.25d     // exactly 12.75
 
 Plus structs, classes with C#-style properties, interfaces (named or by shape), Lua tables, Go channels, Lua
 coroutines, Ruby blocks and symbols, null safety (`?.`, `??`), `defer`, `using`, Tcl-style `expect` for interactive
-installers, WitcherScript-style class `state`s, VRChat-style `behavior`s and SwiftUI-style `view`s.
+installers, Janet-style `peg { }` parsers, Erlang-style supervisors, Papyrus-style `script`s woken by timers and
+system events, Udon-inspired `behavior`s, WitcherScript-style class `state`s and SwiftUI-style `view`s.
 **[The language guide](https://script.etworks.xyz/language.html)** has all of it.
 
 ## What's built in
@@ -125,6 +126,7 @@ installers, WitcherScript-style class `state`s, VRChat-style `behavior`s and Swi
 | Module | What it does |
 | --- | --- |
 | `sys`, `sh`, `env` | The machine, commands (quoted safely), environment variables, processes |
+| `events`, `net` | Named events (and power, battery and network events from the system), network links |
 | `pkg` | Install software: pacman with yay/paru for the AUR, apt, dnf, zypper, apk, brew, winget, flatpak |
 | `hw` | GPU, CPU, RAM, audio, VR headsets, CPU temperature |
 | `fs`, `json`, `http` | Files and paths (`p"~/x" / "y"`), JSON, web requests and downloads |
@@ -143,7 +145,7 @@ src/main/java/xyz/etworks/rbiscript/
   lib/           the standard library and the RBI modules
   Main.java      the rbis command · Repl.java · TestRunner.java
 tests/           the language's own tests (.rbis + .out/.err)
-examples/        tour, Arch setup, weather, baafetch, crate backups, VRChat door, heart monitor view
+examples/        tour, Arch setup, weather, baafetch, crate backups, events, battery watcher, log parsing, views
 docs/            rbiscript.ebnf (the grammar) and the design notes
 wiki/            the guide (also the website's pages)
 editors/vscode/  the VS Code extension
@@ -165,9 +167,8 @@ update from `wiki/` automatically.
 
 ## Roadmap
 
-Next up: `rbi script` inside rbi.jar, an AUR package, PEG grammars, Papyrus-style event scripts and a language
-server. Later: compiling behaviors to UdonSharp for real VRChat worlds, a graphical view renderer for RBI OS apps,
-and systemd/udev `service` blocks. The [roadmap](https://script.etworks.xyz/roadmap.html) lists everything and what
+Next up: `rbi script` inside rbi.jar, an AUR package, the VS Code extension on Open VSX and a language server.
+Later: a graphical view renderer for RBI OS apps, systemd/udev `service` blocks, Rebol-style dialects and more. The [roadmap](https://script.etworks.xyz/roadmap.html) lists everything and what
 works today.
 
 ## Licence

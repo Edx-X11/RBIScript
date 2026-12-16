@@ -18,7 +18,7 @@ clear what a script uses. Files and shell tools are on [[Shell and System]]; the
 | `sleep(250.ms)` | Wait (other tasks keep running) |
 | `hash(text)` | SHA-256 of text, as hex |
 | `uuid()`, `now()` | A random id; the time now (ISO 8601) |
-| `regex("\\d+")` | A pattern for `expect`, with `.matches(text)` and `.find_all(text)` |
+| `regex('\d+')` | A pattern with `.matches(text)`, `.find(text)` (first match or null), `.match(text)` (groups by number and name, `at`), `.find_all(text)`, `.replace(text, with)` and `.split(text)`; also used by `expect` |
 | `assert(cond, msg)`, `assert_eq(a, b)`, `assert_throws(fn)` | Checks, for tests |
 | `exit(code)`, `panic(msg)` | Stop the program |
 | `IOError("msg")`, `ValueError(...)`, ... | Make an error value to `throw` |
@@ -85,6 +85,22 @@ for i in 1..10 { bar.tick() }
 bar.done()
 term.bold("x")  term.dim("x")  term.italic("x")  term.underline("x")  term.clear()  term.width()
 ```
+
+## events
+
+Named events between parts of a program, and from the system. See [[Behaviors, scripts and views|Behaviors-Views-and-States]].
+
+```rbis
+events.on(:deploy_done) { |version| print("deployed {version}") }   // returns a function that stops listening
+events.send(:deploy_done, "0.2.1")                                  // delivers now; returns how many got it
+let v = events.wait(:deploy_done, timeout: 30.sec)                  // the next one, or null
+events.system                                                       // the events the system sends by itself
+```
+
+## net
+
+`net.online()`, `net.wait_for_link(timeout: 10.sec)`, `net.local_ip()` and `net.interfaces()` (name, up,
+loopback, addresses).
 
 ## env
 

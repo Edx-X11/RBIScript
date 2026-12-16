@@ -19,6 +19,8 @@ public final class RClass implements RCallable {
     public final Map<String, RFunction> statics = new LinkedHashMap<>();
     public final Map<String, RFunction> events = new LinkedHashMap<>();
     public RFunction init;
+    /** For scripts: the one running instance. */
+    public RObject instance;
     /** WitcherScript-style states: while one is active its methods and events win. */
     public final Map<String, RClass> states = new LinkedHashMap<>();
     public Node.Block body;

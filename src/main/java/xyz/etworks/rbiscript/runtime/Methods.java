@@ -73,6 +73,7 @@ public final class Methods {
                 if (st != null) return st;
                 return switch (name) {
                     case "name" -> c.name;
+                    case "instance" -> c.instance;
                     case "new" -> c;
                     case "kind" -> c.kind;
                     case "fields" -> new ArrayList<Object>(c.allFields().stream().map(Node.VarDecl::name).toList());
@@ -183,7 +184,7 @@ public final class Methods {
         }
         Object old = o.fields.put(name, value);
         for (Node.Decorator d : decl.decorators()) {
-            if (d.name().equals("synced") || d.name().equals("sync")) o.dirty.put(name, value == null ? "null" : value);
+            if (d.name().equals("synced") || d.name().equals("sync")) o.dirty.put(name, value);
         }
         if (decl.hook() != null && !o.initialising && !Values.equal(old, value)) {
             in.runHook(decl.hookParam(), decl.hook(), o.cls.env, value, o);
@@ -264,17 +265,45 @@ public final class Methods {
     }
 
     public static Object slice(Interpreter in, Object obj, Object from, Object to) {
-        int size;
-        if (obj instanceof List<?> l) size = l.size();
-        else if (obj instanceof String s) size = s.codePointCount(0, s.length());
-        else if (obj instanceof Tuple t) size = t.items().size();
-        else throw RbisException.type(Values.typeName(obj) + " can't be sliced.");
-        int a = bound(from, 0, size), b = bound(to, size, size);
-        if (b < a) b = a;
-        if (obj instanceof List<?> l) return new ArrayList<Object>(l.subList(a, b));
-        if (obj instanceof Tuple t) return new Tuple(Collections.unmodifiableList(new ArrayList<>(t.items().subList(a, b))));
-        String s = (String) obj;
-        return s.substring(s.offsetByCodePoints(0, a), s.offsetByCodePoints(0, b));
+        return slice(in, obj, from, to, null);
+    }
+
+    /** {@code xs[from:to:step]}: Python's rules, so {@code xs[::-1]} is reversed and {@code xs[::2]} every other. */
+    public static Object slice(Interpreter in, Object obj, Object from, Object to, Object stepValue) {
+        List<Object> items;
+        if (obj instanceof List<?> l) items = new ArrayList<>(l);
+        else if (obj instanceof Tuple t) items = new ArrayList<>(t.items());
+        else if (obj instanceof String s) {
+            items = new ArrayList<>();
+            s.codePoints().forEach(cp -> items.add(Character.toString(cp)));
+        } else throw RbisException.type(Values.typeName(obj) + " can't be sliced.");
+        int size = items.size();
+        long step = 1;
+        if (stepValue != null) {
+            if (!(stepValue instanceof Long st)) throw RbisException.type("A slice step is a whole number.");
+            if (st == 0) throw RbisException.of("ValueError", "A slice step can't be 0.");
+            step = st;
+        }
+        List<Object> out = new ArrayList<>();
+        if (step > 0) {
+            int a = bound(from, 0, size), b = bound(to, size, size);
+            for (long i = a; i < b; i += step) out.add(items.get((int) i));
+        } else {
+            int a = from == null ? size - 1 : boundDown(from, size), b = to == null ? -1 : boundDown(to, size);
+            for (long i = a; i > b; i += step) out.add(items.get((int) i));
+        }
+        if (obj instanceof List<?>) return out;
+        if (obj instanceof Tuple) return new Tuple(Collections.unmodifiableList(out));
+        StringBuilder sb = new StringBuilder();
+        for (Object o : out) sb.append((String) o);
+        return sb.toString();
+    }
+
+    /** A position for a backwards slice: -1 means before the start, size-1 at most. */
+    private static int boundDown(Object v, int size) {
+        if (!(v instanceof Long l)) throw RbisException.type("Slice positions are whole numbers.");
+        long i = l < 0 ? l + size : l;
+        return (int) Math.max(-1, Math.min(size - 1, i));
     }
 
     private static int bound(Object v, int def, int size) {

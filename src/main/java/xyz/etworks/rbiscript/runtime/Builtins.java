@@ -191,6 +191,24 @@ public final class Builtins {
             t.put("__regex", re);
             t.put("matches", new NativeFn("matches", x -> java.util.regex.Pattern.compile(re).matcher(x.str(0)).find()));
             t.put("find_all", new NativeFn("find_all", x -> Methods.regexAll(x.str(0), re)));
+            java.util.regex.Pattern pat = java.util.regex.Pattern.compile(re);
+            t.put("find", new NativeFn("find", x -> { // the first piece that matches, or null
+                var m = pat.matcher(x.str(0));
+                return m.find() ? m.group() : null;
+            }));
+            t.put("match", new NativeFn("match", x -> { // the first match with its groups, or null
+                var m = pat.matcher(x.str(0));
+                if (!m.find()) return null;
+                RTable r = new RTable();
+                for (int gi = 0; gi <= m.groupCount(); gi++) r.arr.add(m.group(gi));
+                for (String gname : pat.namedGroups().keySet()) r.put(gname, m.group(gname));
+                r.put("matched", m.group());
+                r.put("at", (long) x.str(0).codePointCount(0, m.start()));
+                return r;
+            }));
+            t.put("replace", new NativeFn("replace", x -> pat.matcher(x.str(0)).replaceAll(
+                    java.util.regex.Matcher.quoteReplacement(x.str(1)))));
+            t.put("split", new NativeFn("split", x -> new ArrayList<Object>(List.of(pat.split(x.str(0), -1)))));
             return t;
         });
 
@@ -198,31 +216,23 @@ public final class Builtins {
         for (String kind : RError.PARENTS.keySet()) errorCtor(g, kind);
         errorCtor(g, "Error");
 
-        // VRChat behavior helpers: a local, single-player simulator
-        def(g, "sync", a -> {
-            if (a.get(0) instanceof RObject o) {
-                o.syncs++;
-                o.dirty.clear();
-            }
-            return null;
-        });
+        // Udon-inspired object helpers: publish @synced changes, ownership between tasks, events by name
+        def(g, "sync", a -> Behaviors.sync(in, a.get(0)));
         alias(g, "request_serialization", "sync");
+        def(g, "observe", a -> Behaviors.observe(a.get(0), a.fnArg(1)));
         def(g, "take_ownership", a -> {
-            if (a.get(0) instanceof RObject o) o.owned = true;
+            if (a.get(0) instanceof RObject o) o.owner = Thread.currentThread();
             return null;
         });
         def(g, "release_ownership", a -> {
-            if (a.get(0) instanceof RObject o) o.owned = false;
+            if (a.get(0) instanceof RObject o && o.owner == Thread.currentThread()) o.owner = null;
             return null;
         });
-        def(g, "is_owner", a -> a.get(0) instanceof RObject o ? o.owned : Boolean.TRUE);
+        def(g, "is_owner", a -> a.get(0) instanceof RObject o ? o.owner == Thread.currentThread() : Boolean.TRUE);
+        def(g, "owner_of", a -> a.get(0) instanceof RObject o && o.owner != null ? o.owner.getName() : null);
         def(g, "emit", a -> {
-            Object target = a.get(0);
-            if (!(target instanceof RObject o)) throw RbisException.type("emit(obj, :event, ...) needs an object first.");
-            Object ev = a.get(1);
-            RFunction h = o.event(ev instanceof Sym s ? s.name : Values.str(ev));
-            if (h == null) return null;
-            return in.callFunction(h.bind(o), new CallArgs(in, new ArrayList<>(a.pos.subList(2, a.size())), a.named, a.block));
+            if (!(a.get(0) instanceof RObject o)) throw RbisException.type("emit(obj, :event, ...) needs an object first.");
+            return Behaviors.emit(in, o, a.get(1), new ArrayList<>(a.pos.subList(2, a.size())), a.named, a.block);
         });
 
         Ui.install(in, g);
@@ -258,7 +268,10 @@ public final class Builtins {
         in.out.flush();
         return Gil.blocking(() -> {
             try {
-                if (stdin == null) stdin = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+                if (stdin == null) {
+                    java.nio.charset.Charset cs = xyz.etworks.rbiscript.Main.outputCharset("stdin.encoding");
+                    stdin = new BufferedReader(new InputStreamReader(System.in, cs));
+                }
                 return stdin.readLine();
             } catch (IOException e) {
                 return null;

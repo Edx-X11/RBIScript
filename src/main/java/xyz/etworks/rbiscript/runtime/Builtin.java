@@ -48,6 +48,7 @@ final class Builtin {
             };
             case RCallable f -> callable(in, f, name);
             case UINode n -> Ui.nodeMember(in, n, name);
+            case Peg p -> Peg.member(in, p, name);
             case Boolean b -> Methods.NONE;
             default -> Methods.NONE;
         };
@@ -77,14 +78,17 @@ final class Builtin {
 
     static Object objectBuiltin(Interpreter in, RObject o, String name) {
         switch (name) {
-            case "emit", "send_event" -> {
-                return fn("emit", a -> {
-                    Object ev = a.get(0);
-                    String evName = ev instanceof Sym s ? s.name : Values.str(ev);
-                    RFunction h = o.event(evName);
-                    if (h == null) return null;
-                    return in.callFunction(h.bind(o), new CallArgs(in, new ArrayList<>(a.pos.subList(1, a.pos.size())), a.named, a.block));
-                });
+            case "emit", "send_event", "send_custom_event" -> {
+                return fn("emit", a -> Behaviors.emit(in, o, a.get(0), new ArrayList<>(a.pos.subList(1, a.size())), a.named, a.block));
+            }
+            case "observe", "on_sync" -> {
+                return fn(name, a -> Behaviors.observe(o, a.fnArg(0)));
+            }
+            case "sync" -> {
+                return fn(name, a -> Behaviors.sync(in, o));
+            }
+            case "pending_changes", "dirty" -> {
+                return RTable.of(new java.util.LinkedHashMap<>(o.dirty));
             }
             case "fields" -> {
                 RTable t = new RTable();
@@ -115,7 +119,35 @@ final class Builtin {
                 return o.cls;
             }
             case "is_owner" -> {
-                return fn("is_owner", a -> o.owned);
+                return fn("is_owner", a -> o.owner == Thread.currentThread());
+            }
+            case "register_timer", "register_for_update", "register_for_single_update" -> {
+                return fn(name, a -> {
+                    long ms = Interpreter.toMillis(a.get(0));
+                    if (o.timer != null) o.timer.cancel();
+                    RTimer t = in.schedule(ms, o.cls.name + " timer", () -> {
+                        RFunction h = o.event("timer");
+                        if (h == null) h = o.event("update");
+                        if (h != null) in.callFunction(h.bind(o), CallArgs.of(in));
+                    });
+                    o.timer = t;
+                    return t;
+                });
+            }
+            case "cancel_timer", "unregister_for_update" -> {
+                return fn(name, a -> o.timer != null && o.timer.cancel());
+            }
+            case "register_event", "register_for_event" -> {
+                return fn(name, a -> {
+                    for (Object ev : a.pos) in.events.subscribe(o, ev instanceof Sym s ? s.name : Values.str(ev));
+                    return null;
+                });
+            }
+            case "unregister_event", "unregister_for_event" -> {
+                return fn(name, a -> {
+                    for (Object ev : a.pos) in.events.unsubscribe(o, ev instanceof Sym s ? s.name : Values.str(ev));
+                    return null;
+                });
             }
             case "goto_state", "set_state" -> {
                 return fn(name, a -> {
@@ -144,7 +176,7 @@ final class Builtin {
                 return (long) o.syncs;
             }
             case "owned" -> {
-                return o.owned;
+                return o.owner != null;
             }
             case "copy", "clone" -> {
                 return fn("copy", a -> {
@@ -892,8 +924,14 @@ final class Builtin {
             });
             case "recv", "receive" -> fn(name, a -> {
                 boolean[] done = {false};
-                Object v = c.recv(done);
+                Object t = a.arg(0, "timeout", null);
+                Object v = c.recv(done, t == null ? -1 : Math.max(1, Interpreter.toMillis(t)));
                 return done[0] ? null : v;
+            });
+            case "try_recv" -> fn(name, a -> { // a value that's already waiting, or null straight away
+                boolean[] done = {false};
+                Object v = c.recv(done, 0);
+                return done[0] || v == RChannel.TIMED_OUT ? null : v;
             });
             case "close" -> fn(name, a -> {
                 c.close();
@@ -910,6 +948,7 @@ final class Builtin {
         return switch (name) {
             case "resume", "next" -> fn(name, a -> c.resume(a.get(0, null)));
             case "done", "finished", "is_done" -> c.done;
+            case "status" -> c.status();
             case "result" -> c.result();
             default -> Methods.NONE;
         };
