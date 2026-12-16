@@ -115,6 +115,45 @@ final class Builtin {
                 if (o.cls.kind.equals("view")) return fn("tree", a -> new ArrayList<Object>(in.renderView(o)));
                 return Methods.NONE;
             }
+            case "show", "open" -> { // a real window (needs a screen)
+                if (!o.cls.kind.equals("view")) return Methods.NONE;
+                return fn(name, a -> {
+                    Object h = a.named("height", null);
+                    return ViewWindow.show(in, o, a.str(0, "title", o.cls.name), (int) a.integer(1, "width", 420),
+                            h == null ? null : (int) Types.toLong(h), Gfx.Theme.of(a.named("theme", null)));
+                });
+            }
+            case "snapshot", "save_picture" -> { // draws it to a PNG, no screen needed
+                if (!o.cls.kind.equals("view")) return Methods.NONE;
+                return fn(name, a -> {
+                    java.nio.file.Path p = Fs.path(in, a.get(0));
+                    Object h = a.named("height", null);
+                    double scale = a.named("scale", 1L) instanceof Number n ? n.doubleValue() : 1.0;
+                    try {
+                        int[] size = Gfx.snapshot(in.renderView(o), p.toFile(), (int) a.integer(1, "width", 420),
+                                h == null ? null : (int) Types.toLong(h), Gfx.Theme.of(a.named("theme", null)), Math.max(0.5, Math.min(4, scale)));
+                        RTable t = new RTable();
+                        t.put("path", new RPath(p));
+                        t.put("width", (long) size[0]);
+                        t.put("height", (long) size[1]);
+                        return t;
+                    } catch (java.io.IOException e) {
+                        throw RbisException.of("IOError", "Can't save the picture to " + p + ": " + e.getMessage());
+                    }
+                });
+            }
+            case "layout" -> { // where each piece lands, as tables: for tests
+                if (!o.cls.kind.equals("view")) return Methods.NONE;
+                return fn(name, a -> {
+                    java.awt.image.BufferedImage probe = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                    java.awt.Graphics2D g = probe.createGraphics();
+                    Gfx.hints(g);
+                    Object h = a.named("height", null);
+                    Gfx.Box root = Gfx.layout(in.renderView(o), (int) a.integer(0, "width", 420), h == null ? null : (int) Types.toLong(h), g);
+                    g.dispose();
+                    return Gfx.boxes(root);
+                });
+            }
             case "class", "type" -> {
                 return o.cls;
             }
@@ -317,9 +356,9 @@ final class Builtin {
     // ============================================================================================== numbers
 
     private static Object number(Interpreter in, Object n, String name) {
-        Double unitFactor = Quantity.TIME.get(name);
-        if (unitFactor != null || name.equals("seconds")) {
-            String unit = name.equals("seconds") ? "sec" : name;
+        String alias = Quantity.ALIASES.get(name);
+        if (Quantity.TIME.containsKey(name) || alias != null) {
+            String unit = alias != null ? alias : name;
             return n instanceof Long l ? new Quantity(l, unit, true) : new Quantity(Values.toDouble(n), unit, false);
         }
         return switch (name) {
@@ -329,9 +368,13 @@ final class Builtin {
                 for (long i = 0; i < count; i++) in.call(f, i);
                 return null;
             });
-            case "upto", "up_to" -> fn(name, a -> {
-                RCallable f = a.fnArg(1);
-                for (long i = Types.toLong(n); i <= a.integer(0); i++) in.call(f, i);
+            // 1.up_to(5) and 10.down_to(1) are ranges; with a block (Ruby-style) they run it for each number
+            case "upto", "up_to", "downto", "down_to" -> fn(name, a -> {
+                boolean down = name.startsWith("down");
+                RRange r = new RRange(Types.toLong(n), a.integer(0), true, down ? -1 : 1);
+                RCallable f = a.block != null ? a.block : a.size() > 1 ? a.fnArg(1) : null;
+                if (f == null) return r;
+                for (Object i : r) in.call(f, i);
                 return null;
             });
             case "abs" -> fn("abs", a -> n instanceof Long l ? (Object) Math.abs(l) : n instanceof BigDecimal d ? d.abs() : (Object) Math.abs(Values.toDouble(n)));
@@ -763,14 +806,19 @@ final class Builtin {
             case "step", "by" -> fn(name, a -> {
                 long st = a.integer(0);
                 if (st == 0) throw RbisException.value("A range's step can't be 0.");
-                return new RRange(r.from(), r.to(), r.inclusive(), r.to() >= r.from() ? Math.abs(st) : -Math.abs(st));
+                return new RRange(r.from(), r.to(), r.inclusive(), r.step() < 0 ? -Math.abs(st) : st);
+            });
+            case "reversed", "reverse" -> fn(name, a -> { // (1..5).reversed() counts 5, 4, 3, 2, 1
+                if (r.size() == 0) return new RRange(r.from(), r.from(), false, 1);
+                long lastValue = r.from() + (r.size() - 1) * r.step();
+                return new RRange(lastValue, r.from(), true, -r.step());
             });
             case "contains" -> fn(name, a -> a.get(0) instanceof Long l && r.contains(l));
             case "to_list", "list" -> fn(name, a -> Methods.toList(in, r, "to_list"));
             case "length", "len", "size", "count" -> name.equals("length") ? (Object) r.size() : fn(name, a -> r.size());
             case "start", "from" -> r.from();
             case "end", "to" -> r.to();
-            case "map", "filter", "where", "select", "each", "for_each", "sum", "reduce", "any", "all", "reversed", "join", "take" ->
+            case "map", "filter", "where", "select", "each", "for_each", "sum", "reduce", "any", "all", "join", "take" ->
                     list(in, Methods.toList(in, r, name), name);
             default -> Methods.NONE;
         };

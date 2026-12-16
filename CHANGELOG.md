@@ -3,6 +3,28 @@
 Releases are numbered `<series>.<build>`; the series is `revision` in `pom.xml`. Every release is on the
 [releases page](https://github.com/Edx-X11/RBIScript/releases).
 
+## 0.4
+
+- **Services**: a `service Name(start:, restart:, after:) { }` block becomes a real service with
+  `rbis service install`: a systemd unit (plus a `.timer` for `every()`/`at()`, or a udev rule that starts it when a
+  USB device is plugged in) on Linux, a scheduled task on Windows, a LaunchAgent on macOS. `rbis service` also
+  shows, lists, removes, starts, stops and reads the logs of them; steps that need an administrator are printed, not
+  run. `rbis --service Name file.rbis` runs one block; `sys.services.render()` shows the files.
+- **Fuzzing**: `fuzz "name" (text: String, n: Int) { }` runs with many made-up values (100 per `rbis test`, more
+  with `--fuzz N`), leaning on edge cases, and shrinks a failure to the smallest input that still fails.
+- **Views in windows**: `view.show()` opens an E_DX Rose window (buttons and toggles work, it redraws as state
+  changes); `view.snapshot("view.png")` draws a picture with no screen needed; `view.layout()` for tests. Toggles
+  take a `{ |on| ... }` block. New example: `examples/counter-window.rbis`.
+- **Time**: `1.hour`, `30.minutes`, `2.seconds`, `1.week` and friends.
+
+### Changes and fixes (the first fuzz run found the first two)
+
+- **Ranges count up**: `1..<0` used to count down and give `[1]`, so `for i in 1..<len(xs)` broke on empty lists
+  (and `for i in 1..n` ran twice when `n` was 0). Ranges whose end comes first are now empty; count down with
+  `(1..5).reversed()`, `5.down_to(1)` or `.step(-1)`. `range(5, 0)` is empty, like Python.
+- **Numbers compare like maths**: `0.0 <= -0.0` was false and `NaN == NaN` was true.
+- Windows services run as you (the task names your account), so installing one needs no administrator.
+
 ## 0.3
 
 - **Language server**: `rbis lsp` gives editors RBIScript's own errors as you type, completion (keywords,

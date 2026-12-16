@@ -9,9 +9,15 @@ import java.util.Map;
 public record Quantity(double value, String unit, boolean whole) {
 
     /** Seconds in one of each time unit. */
-    static final Map<String, Double> TIME = Map.of(
-            "ms", 0.001, "sec", 1.0, "s", 1.0, "min", 60.0, "hr", 3600.0, "h", 3600.0, "frames", 1.0 / 60, "frame", 1.0 / 60,
-            "day", 86400.0, "days", 86400.0);
+    static final Map<String, Double> TIME = Map.ofEntries(
+            Map.entry("ms", 0.001), Map.entry("sec", 1.0), Map.entry("s", 1.0), Map.entry("min", 60.0),
+            Map.entry("hr", 3600.0), Map.entry("h", 3600.0), Map.entry("frames", 1.0 / 60), Map.entry("frame", 1.0 / 60),
+            Map.entry("day", 86400.0), Map.entry("days", 86400.0), Map.entry("week", 604800.0), Map.entry("weeks", 604800.0));
+
+    /** Spelled-out names (1.hour, 30.minutes, 2.seconds) and the unit they mean. */
+    static final Map<String, String> ALIASES = Map.of(
+            "second", "sec", "seconds", "sec", "secs", "sec", "minute", "min", "minutes", "min", "mins", "min",
+            "hour", "hr", "hours", "hr", "hrs", "hr", "millis", "ms");
 
     public static Quantity of(Object number, String unit) {
         if (number instanceof Long l) return new Quantity(l, unit, true);

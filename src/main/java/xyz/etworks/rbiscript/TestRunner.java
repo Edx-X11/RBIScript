@@ -5,6 +5,7 @@ import xyz.etworks.rbiscript.lang.SyntaxError;
 import xyz.etworks.rbiscript.runtime.Builtins;
 import xyz.etworks.rbiscript.runtime.CallArgs;
 import xyz.etworks.rbiscript.runtime.ErrorPrinter;
+import xyz.etworks.rbiscript.runtime.Fuzzer;
 import xyz.etworks.rbiscript.runtime.Gil;
 import xyz.etworks.rbiscript.runtime.Interpreter;
 import xyz.etworks.rbiscript.runtime.RFunction;
@@ -42,8 +43,25 @@ final class TestRunner {
         this.fmt = new Interpreter(out, err, color);
     }
 
-    int run(List<String> args) {
-        boolean bench = args.contains("--bench");
+    /** fuzz blocks: how many made-up cases each gets, and the seed (null: each block's own, the same every run). */
+    private int fuzzCases = 100;
+    private Long seed;
+
+    int run(List<String> argv) {
+        List<String> args = new ArrayList<>(argv);
+        boolean bench = args.remove("--bench");
+        for (String opt : List.of("--fuzz", "--seed")) {
+            int i = args.indexOf(opt);
+            if (i < 0) continue;
+            if (i + 1 >= args.size() || !args.get(i + 1).matches("-?\\d+")) {
+                err.println("rbis test: " + opt + " needs a number, like " + opt + (opt.equals("--fuzz") ? " 10000" : " 1234"));
+                return 2;
+            }
+            long n = Long.parseLong(args.remove(i + 1));
+            args.remove(i);
+            if (opt.equals("--fuzz")) fuzzCases = (int) Math.max(1, Math.min(n, 10_000_000));
+            else seed = n;
+        }
         List<String> paths = new ArrayList<>(args.stream().filter(a -> !a.startsWith("--")).toList());
         if (paths.isEmpty()) paths.add(Files.isDirectory(Path.of("tests")) ? "tests" : ".");
         List<Path> files = new ArrayList<>();
@@ -128,7 +146,7 @@ final class TestRunner {
         }
         // The file itself is a check when it has expected output, an expected error or no test blocks; otherwise
         // only its tests count (so one passing test reads "1 passed", not 2).
-        boolean fileIsCheck = failure != null || Files.exists(outFile) || Files.exists(errFile) || in.tests.isEmpty();
+        boolean fileIsCheck = failure != null || Files.exists(outFile) || Files.exists(errFile) || (in.tests.isEmpty() && in.fuzzes.isEmpty());
         if (fileIsCheck) report(file.toString(), failure);
         else out.println(fmt.colour("#9e8c99", "  ") + file);
         if (threw) {
@@ -146,6 +164,40 @@ final class TestRunner {
                 Gil.exit();
             }
             report("  " + file.getFileName() + " › " + t.name, f);
+        }
+        for (RFunction f : in.fuzzes) {
+            long s = seed != null ? seed : (file.getFileName() + "/" + f.name).hashCode() & 0xffffffffL;
+            Gil.enter();
+            Fuzzer.Result r;
+            try {
+                r = new Fuzzer(in, f, s).run(fuzzCases);
+            } catch (RbisException e) { // a type fuzz can't make values for
+                report("  " + file.getFileName() + " › fuzz " + f.name, e.error.kind + ": " + e.error.message
+                        + (e.error.hint == null ? "" : "\n" + e.error.hint));
+                continue;
+            } finally {
+                Gil.exit();
+            }
+            String label = "  " + file.getFileName() + " › fuzz " + f.name;
+            if (r.failure() == null) {
+                passed++;
+                out.println(fmt.colour("#8fd6a5", "✓ ") + label + fmt.colour("#9e8c99", "  (" + r.cases() + " cases)"));
+            } else {
+                StringBuilder why = new StringBuilder("failed on case " + r.cases() + " with:\n");
+                for (int i = 0; i < f.params.size(); i++) {
+                    why.append("  ").append(f.params.get(i).name()).append(" = ").append(Fuzzer.show(r.failing().get(i))).append('\n');
+                }
+                if (r.shrinks() > 0) {
+                    why.append("(made smaller from: ");
+                    List<String> orig = new ArrayList<>();
+                    for (int i = 0; i < f.params.size(); i++) orig.add(f.params.get(i).name() + " = " + Fuzzer.show(r.original().get(i)));
+                    String o = String.join(", ", orig);
+                    why.append(o.length() > 160 ? o.substring(0, 160) + "…" : o).append(")\n");
+                }
+                why.append(r.failure().kind).append(": ").append(r.failure().message).append('\n');
+                why.append("Run it again with: rbis test ").append(file).append(" --seed ").append(s);
+                report(label, why.toString());
+            }
         }
         if (bench) {
             for (RFunction b : in.benches) {

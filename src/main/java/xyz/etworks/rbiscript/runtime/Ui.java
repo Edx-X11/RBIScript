@@ -38,9 +38,10 @@ public final class Ui {
             b.action = a.block != null ? a.block : a.size() > 1 && a.get(1) instanceof RCallable c ? c : (RCallable) a.named("action", null);
             return b;
         }), false);
-        g.define("Toggle", new NativeFn("Toggle", a -> {
+        g.define("Toggle", new NativeFn("Toggle", a -> { // Toggle("Wi-Fi", is_on: wifi) { |on| wifi = on }
             UINode t = new UINode("Toggle", a.str(0));
             t.props.put("on", a.arg(1, "is_on", false));
+            t.action = a.block != null ? a.block : a.named("action", null) instanceof RCallable c ? c : null;
             return t;
         }), false);
         g.define("ProgressBar", new NativeFn("ProgressBar", a -> {
@@ -93,14 +94,17 @@ public final class Ui {
     /** Runs the action of the button labelled {@code label}, then returns the view drawn again. */
     static Object press(Interpreter in, RObject view, String label) {
         UINode b = find(in.renderView(view), label);
-        if (b == null) throw RbisException.value(view.cls.name + " has no button called \"" + label + "\".");
-        if (b.action != null) in.call(b.action);
+        if (b == null) throw RbisException.value(view.cls.name + " has no button or toggle called \"" + label + "\".");
+        if (b.action != null) {
+            if (b.kind.equals("Toggle")) in.call(b.action, !Values.truthy(b.props.get("on")));
+            else in.call(b.action);
+        }
         return render(in, in.renderView(view));
     }
 
     private static UINode find(List<UINode> nodes, String label) {
         for (UINode n : nodes) {
-            if (n.kind.equals("Button") && label.equals(n.content)) return n;
+            if ((n.kind.equals("Button") || n.kind.equals("Toggle")) && label.equals(n.content)) return n;
             UINode inner = find(n.children, label);
             if (inner != null) return inner;
         }

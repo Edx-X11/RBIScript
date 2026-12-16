@@ -145,3 +145,7 @@ h3 { font-size: 1.2rem; margin: 0 0 0.4rem; }
   .theme { margin-left: auto; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* a picture of a view, drawn by the build */
+.shot { display: block; max-width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--border);
+        box-shadow: 0 10px 40px rgba(0, 0, 0, .35); margin-top: 1rem; }

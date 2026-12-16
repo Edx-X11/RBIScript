@@ -47,7 +47,7 @@ public final class Modules {
         RModule term = term(in);
         RModule events = events(in);
         RModule net = net(in);
-        sys.val("net", net).val("events", events);
+        sys.val("net", net).val("events", events).val("services", services(in));
         RModule rose = RbiLib.rose(in);
         RModule crate = RbiLib.crate(in);
         RModule weather = RbiLib.weather(in);
@@ -120,6 +120,7 @@ public final class Modules {
                 })
                 .fn("uptime", a -> new Quantity(SysLib.uptimeSeconds(), "sec", true))
                 .fn("processes", a -> SysLib.processes(in))
+                .fn("service", a -> in.runningService)
                 .fn("script", a -> in.mainSource == null || in.mainSource.path() == null ? null : new RPath(in.mainSource.path()));
         return m;
     }
@@ -244,6 +245,52 @@ public final class Modules {
     private static void register(java.nio.file.WatchService ws, Path dir) throws IOException {
         dir.register(ws, java.nio.file.StandardWatchEventKinds.ENTRY_CREATE, java.nio.file.StandardWatchEventKinds.ENTRY_DELETE,
                 java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY);
+    }
+
+    /**
+     * sys.services: what a script's service blocks would install, without installing anything. read(file) gives
+     * each service's settings; render(file, for: :linux) gives the files, by path. home: and command: make the
+     * output the same on every machine (for tests and docs).
+     */
+    static RModule services(Interpreter in) {
+        RModule m = new RModule("services", "a script's service blocks as real services");
+        m.fn("read", a -> {
+            List<Object> out = new ArrayList<>();
+            for (Services.Spec s : Services.read(Fs.path(in, a.get(0)), a.flag("system", false))) {
+                RTable t = new RTable();
+                t.put("name", s.name());
+                t.put("unit", s.unitName());
+                t.put("description", s.description());
+                t.put("start", Sym.of(s.start().kind()));
+                if (s.start().kind().equals("every")) t.put("every", Quantity.of(s.start().everyMs() / 1000, "sec"));
+                if (s.start().at() != null) t.put("at", s.start().at());
+                if (s.start().vendor() != null) t.put("usb", s.start().vendor() + (s.start().product() == null ? "" : ":" + s.start().product()));
+                t.put("restart", Sym.of(s.restart()));
+                t.put("system", s.system());
+                out.add(t);
+            }
+            return out;
+        });
+        m.fn("render", a -> {
+            Object f = a.arg(1, "for", null);
+            String platform = f == null ? Services.platform() : f instanceof Sym sym ? sym.name : Values.str(f);
+            Path file = Fs.path(in, a.get(0));
+            Object home = a.named("home", null);
+            Services.Places places = home == null ? Services.Places.forThisMachine()
+                    : new Services.Places(Fs.path(in, home), Fs.path(in, home).resolve("AppData/Local"), "PC\\" + Fs.path(in, home).getFileName());
+            Object cmd = a.named("command", null);
+            List<String> command = cmd == null ? Services.defaultCommand(platform.equals("windows")) : new ArrayList<>();
+            if (cmd != null) for (Object o : Methods.toList(in, cmd, "command")) command.add(Values.str(o));
+            RTable out = new RTable();
+            for (Services.Spec s : Services.read(file, a.flag("system", false))) {
+                Object as = a.named("as", null); // show the script as if it lived here (for tests and docs)
+                if (as != null) s = new Services.Spec(s.name(), s.description(), s.start(), s.restart(), s.network(), s.env(),
+                        s.args(), s.system(), Path.of(Values.str(as)));
+                for (Services.Out o : Services.render(s, platform, command, places)) out.set(o.path().toString().replace('\\', '/'), o.text());
+            }
+            return out;
+        });
+        return m;
     }
 
     static RModule fs(Interpreter in) {

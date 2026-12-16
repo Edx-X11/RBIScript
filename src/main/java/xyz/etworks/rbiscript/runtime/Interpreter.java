@@ -48,6 +48,7 @@ public final class Interpreter {
     public final List<RFunction> tests = new ArrayList<>();
     /** bench "name" { } blocks (for rbis test --bench). */
     public final List<RFunction> benches = new ArrayList<>();
+    public final List<RFunction> fuzzes = new ArrayList<>();
 
     static boolean isIdentifier(String s) {
         return s.matches("[A-Za-z_][A-Za-z0-9_]*");
@@ -55,6 +56,12 @@ public final class Interpreter {
     private final AtomicInteger pendingTimers = new AtomicInteger();
     /** Things that keep a program running after its last line: supervisors and scripts listening for system events. */
     public final AtomicInteger keepAlive = new AtomicInteger();
+    /** Set by {@code rbis --service Name}: only that service's code runs. */
+    public String serviceName;
+    /** The service whose code is running now (sys.service), or null. */
+    public volatile String runningService;
+    /** Whether a service block ran (so --service with a wrong name can say so). */
+    public boolean serviceRan;
     public final Events events = new Events(this);
     private ScheduledExecutorService scheduler;
     public Source mainSource;
@@ -253,6 +260,10 @@ public final class Interpreter {
                     benches.add(fn);
                     if (!isIdentifier(d.name())) return null;
                 }
+                if (fn.hasDecorator("fuzz")) {
+                    fuzzes.add(fn);
+                    if (!isIdentifier(d.name())) return null;
+                }
                 env.vars.put(d.name(), new Binding(fn, true, null, "fn"));
                 if (fn.hasDecorator("wrap")) Bindings.wrap(this, fn, d, env);
                 return null;
@@ -348,6 +359,19 @@ public final class Interpreter {
             }
             case Expect x -> {
                 return Expecter.run(this, x, env);
+            }
+            case Service sv -> {
+                // as a service (rbis --service Name file.rbis), only that service's code runs; run directly, each
+                // service runs where it's written, so it can be tried in the foreground
+                if (serviceName != null && !serviceName.equals(sv.name())) return null;
+                String before = runningService;
+                runningService = sv.name();
+                serviceRan = true;
+                try {
+                    return execStatements(sv.body().stmts(), new Env(env));
+                } finally {
+                    runningService = before;
+                }
             }
             case Supervisor sv -> {
                 RTable handle = Supervisors.start(this, sv, env);
@@ -729,7 +753,9 @@ public final class Interpreter {
                 if (!(a instanceof Long x) || !(b instanceof Long y)) {
                     throw RbisException.type("Ranges are made of whole numbers, not " + Values.typeName(a) + " and " + Values.typeName(b) + ".");
                 }
-                return new RRange(x, y, r.inclusive(), y >= x ? 1 : -1);
+                // ranges count up, and are empty when the end comes first (so for i in 1..<len(xs) is safe on
+                // an empty list); count down with (1..10).reversed() or 10.down_to(1)
+                return new RRange(x, y, r.inclusive(), 1);
             }
             case StructLit s -> {
                 Object type = lookup(s.name(), env, s.pos());

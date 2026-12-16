@@ -1,0 +1,38 @@
+#!/usr/bin/env rbis
+// A view in a real window, drawn in E_DX Rose. Run: rbis examples/counter-window.rbis
+// (With no screen, add --picture to save counter.png instead.)
+
+view SheepCounter {
+    @state var sheep: Int = 0
+    @state var night: Bool = true
+
+    body {
+        VStack(spacing: 14) {
+            Text("Sheep counter").font(:title)
+            Text("Count sheep until you fall asleep. Each one is a Baa.").dim()
+            Section(title: "TONIGHT") {
+                HStack {
+                    Text("{sheep} 🐑").font(:large_title).color(:pink)
+                    Spacer()
+                    Text(sheep >= 100 ? "zzz" : "awake").color(sheep >= 100 ? :lilac : :amber)
+                }
+                ProgressBar(sheep, total: 100)
+            }
+            Toggle("Night mode", is_on: night) { |on| night = on }
+            HStack {
+                Button("Count one") { sheep += 1 }
+                Button("Count ten") { sheep += 10 }.color(:lilac)
+                Spacer()
+                Button("Start over") { sheep = 0 }.color(:grey)
+            }
+        }
+    }
+}
+
+let counter = SheepCounter()
+if sys.args.contains("--picture") {
+    counter.press("Count ten")
+    print(counter.snapshot("counter.png", width: 460, scale: 2).path)
+} else {
+    counter.show(title: "Sheep counter", width: 460)
+}

@@ -1,0 +1,54 @@
+// Graphical views: layout and pictures (no screen needed).
+view Monitor {
+    @state var bpm: Int = 72
+    @state var alerts: Bool = true
+    body {
+        VStack(spacing: 14) {
+            Text("Heart Rate").font(:title)
+            Section(title: "NOW") {
+                HStack {
+                    Text("{bpm} bpm").font(:large_title).color(bpm > 120 ? :red : :green)
+                    Spacer()
+                    Text("calm").color(:pink)
+                }
+                ProgressBar(bpm, total: 200)
+            }
+            Toggle("Alerts", is_on: alerts) { |on| alerts = on }
+            HStack {
+                Button("Faster") { bpm += 10 }
+                Button("Slower") { bpm -= 10 }.color(:lilac)
+            }
+            Text("A long note that has to wrap onto more than one line, because the view is only 300 pixels wide.")
+        }
+    }
+}
+
+let m = Monitor()
+let boxes = m.layout(width: 300)
+fn find(text) => boxes.find(b => b?.text == text)
+let title = find("Heart Rate")
+let calm = find("calm")
+let faster = find("Faster")
+let slower = find("Slower")
+let alerts = find("Alerts")
+let note = boxes.find(b => (b?.text ?? "").starts_with("A long note"))
+
+print("rows go down:", title.y < alerts.y and alerts.y < faster.y and faster.y < note.y)
+print("buttons sit side by side:", faster.y == slower.y and faster.x + faster.width < slower.x)
+print("the Spacer pushes 'calm' to the right:", calm.x + calm.width > 230)
+print("everything fits in 300 px:", boxes.all(b => b.x >= 0 and b.x + b.width <= 300))
+print("long text wraps:", note.height > title.height)
+print("toggles stretch across:", alerts.width == 260)
+
+// pressing works on buttons and toggles
+m.press("Faster")
+m.press("Alerts")
+print(m.bpm, m.alerts)
+
+// pictures, in both looks
+let dir = fs.temp(dir: true)
+let dark = m.snapshot(dir / "dark.png", width: 300)
+let light = m.snapshot(dir / "light.png", width: 300, theme: :light, scale: 2)
+print(dark.width, dark.height > 200, (dir / "dark.png").size() > 1000, light.width)
+let fixed = m.snapshot(dir / "tall.png", width: 300, height: 600)
+print(fixed.height)

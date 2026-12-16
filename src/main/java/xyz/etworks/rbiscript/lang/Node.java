@@ -216,6 +216,14 @@ public sealed interface Node {
     record Supervisor(Pos pos, String name, List<Arg> args, List<Node> children) implements Node {
     }
 
+    /**
+     * {@code service Name(start: :login, restart: :on_failure) { ... }}: code that runs in the background as a
+     * service. {@code rbis service install file.rbis} turns it into a systemd unit (and udev rule), a Windows
+     * scheduled task or a macOS LaunchAgent.
+     */
+    record Service(Pos pos, String name, List<Arg> args, Block body) implements Node {
+    }
+
     /** {@code x |> f(args)}: f(x, args), or x.f(args) when f isn't a function in scope. */
     record Pipe(Pos pos, Node value, Node target) implements Node {
     }

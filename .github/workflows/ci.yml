@@ -46,13 +46,18 @@ jobs:
           java -jar target/rbis.jar --no-color examples/heart-monitor.rbis
           java -jar target/rbis.jar --no-color examples/events.rbis
           java -jar target/rbis.jar --no-color examples/parse-logs.rbis
+      - name: Open a view in a real window and click it (on a virtual screen)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a sh tests/gui/run.sh target/rbis.jar
       - name: Build the website (no deploy)
         if: runner.os == 'Linux'
         run: |
           pip install --quiet markdown==3.7
           java -jar target/rbis.jar --no-color examples/tour.rbis > /tmp/tour.txt
-          python3 site/build.py --tour /tmp/tour.txt --out /tmp/_site
+          (cd /tmp && java -jar "$GITHUB_WORKSPACE/target/rbis.jar" --no-color "$GITHUB_WORKSPACE/examples/counter-window.rbis" --picture)
+          python3 site/build.py --tour /tmp/tour.txt --window /tmp/counter.png --out /tmp/_site
           test -s /tmp/_site/index.html
+          test -s /tmp/_site/counter.png
       - name: Check the launchers and installers
         if: runner.os == 'Linux'
         run: |

@@ -1,0 +1,41 @@
+// service blocks: the settings rbis reads, and the files it would install on each system.
+
+let file = "fixtures/pc-services.rbis"
+for s in sys.services.read(file) {
+    print(s.name, s.unit, s.start, s.restart, s?.at ?? s?.every ?? s?.usb ?? "-")
+}
+
+fn show(platform) {
+    let files = sys.services.render(file, for: platform, home: "/home/maddie", command: ["rbis"], as: "/home/maddie/pc.rbis")
+    for path in files.keys().sort() {
+        print("== {path}")
+        print(files[path])
+    }
+}
+
+// Linux: units, a timer for at() and every(), and a udev rule for usb()
+show(:linux)
+
+// Windows: scheduled tasks (a USB start isn't possible there, so that one is an error)
+let win = try_windows()
+fn try_windows() {
+    try {
+        return sys.services.render(file, for: :windows, home: "/home/maddie", command: ["C:/Java/bin/javaw.exe", "-jar", "C:/RBIScript/rbis.jar"], as: "C:/Users/maddie/pc.rbis")
+    } catch (UnsupportedError e) {
+        return e.message
+    }
+}
+print(win)
+
+// without the USB one, Windows and macOS work
+let no_usb = "fixtures/pc-services-no-usb.rbis"
+fs.write(no_usb, fs.read(file).split("service HeadsetHelper")[0])
+let w = sys.services.render(no_usb, for: :windows, home: "/home/maddie", command: ["C:/Java/bin/javaw.exe", "-jar", "C:/RBIScript/rbis.jar"], as: "C:/Users/maddie/pc.rbis")
+let guard = w["/home/maddie/AppData/Local/RBIScript/services/rbis-battery-guard.xml"]
+print(guard.contains("<LogonTrigger>"), guard.contains("<UserId>PC\\maddie</UserId>"), guard.contains("RestartOnFailure"), guard.contains("RunOnlyIfNetworkAvailable"))
+print(w["/home/maddie/AppData/Local/RBIScript/services/rbis-hourly-check.xml"].contains("<Interval>PT1H</Interval>"))
+print(w["/home/maddie/AppData/Local/RBIScript/services/rbis-nightly-backup.xml"].contains("T02:30:00</StartBoundary>"))
+let m = sys.services.render(no_usb, for: :macos, home: "/Users/maddie", command: ["rbis"], as: "/Users/maddie/pc.rbis")
+print(m.keys().sort())
+print(m["/Users/maddie/Library/LaunchAgents/xyz.etworks.rbis.hourly-check.plist"].contains("<key>StartInterval</key><integer>3600</integer>"))
+fs.delete(no_usb)

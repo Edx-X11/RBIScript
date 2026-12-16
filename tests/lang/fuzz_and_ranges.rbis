@@ -1,0 +1,48 @@
+// Ranges count up (empty when the end comes first); counting down is asked for.
+print((1..<0).list(), (1..0).list(), range(5, 0).list(), range(0, 10, 3).list())
+print((1..5).reversed().list(), (0..<10).step(4).reversed().list(), 10.down_to(7).list(), 2.up_to(4).list())
+let empty = []
+var looped = 0
+for i in 1..<len(empty) { looped += 1 }
+for i in 1..len(empty) { looped += 1 }
+print("loops over nothing:", looped)
+
+// Numbers compare the way maths does
+print(0.0 <= -0.0, 0.0 == -0.0, 0.0 / 1 > -0.0)
+let nan = math.sqrt(-1)
+print(nan == nan, nan < 1.0, nan > 1.0, [2.0, 1.0].sorted())
+
+// fuzz blocks: every kind of value fuzz can make
+fn slug(text: String): String => text.lower().trim().replace(" ", "-")
+
+fuzz "slugs have no spaces at all" (text: String) {
+    assert(!slug(text).contains(" "))
+}
+
+fuzz "reversing twice gives the list back" (xs: List<Int>) {
+    assert(xs.reversed().reversed() == xs)
+}
+
+fuzz "clamp stays in its range" (n: Int, lo: Int in -50..50, width: Int in 0..20) {
+    let c = math.clamp(n, lo, lo + width)
+    assert(lo <= c <= lo + width)
+}
+
+fuzz "json round trip" (name: String, score: Int, ok: Bool, tags: List<String>) {
+    let back = json.parse(json.stringify({name: name, score: score, ok: ok, tags: tags}))
+    assert(back.name == name and back.score == score and back.ok == ok and back.tags == tags)
+}
+
+fuzz "nullable and union values" (maybe: String?, either: Int | String, pick: "a" | "b") {
+    assert(maybe == null or maybe is String)
+    assert(either is Int or either is String)
+    assert(pick == "a" or pick == "b")
+}
+
+fuzz "decimals add exactly" (a: Dec, b: Dec) {
+    assert(a + b - b == a)
+}
+
+fuzz "tables keep what they're given" (t: Map<String, Int>) {
+    for k in t.keys() { assert(t[k] is Int) }
+}

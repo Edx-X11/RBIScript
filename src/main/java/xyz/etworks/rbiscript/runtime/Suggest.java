@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Set;
 
 /** "Did you mean ...?" for unknown names, members and modules. */
-final class Suggest {
+public final class Suggest {
 
     private Suggest() {
     }
@@ -55,7 +55,7 @@ final class Suggest {
         return err.raise();
     }
 
-    static String closest(String name, Collection<String> options) {
+    public static String closest(String name, Collection<String> options) {
         String best = null;
         int bestD = Integer.MAX_VALUE;
         for (String o : options) {

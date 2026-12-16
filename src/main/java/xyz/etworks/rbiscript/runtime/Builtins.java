@@ -67,7 +67,7 @@ public final class Builtins {
         def(g, "range", a -> {
             long from = a.size() >= 2 ? a.integer(0) : 0;
             long to = a.size() >= 2 ? a.integer(1) : a.integer(0);
-            long step = a.size() >= 3 ? a.integer(2) : (to >= from ? 1 : -1);
+            long step = a.size() >= 3 ? a.integer(2) : 1; // like Python: range(5, 0) is empty
             if (step == 0) throw RbisException.value("range() step can't be 0.");
             return new RRange(from, to, false, step);
         });
