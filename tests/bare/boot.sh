@@ -46,6 +46,17 @@ expect bios.log "BIOS"
 boot kernel.iso uefi.log uefi
 expect uefi.log "UEFI"
 
+# Interrupts: a breakpoint is caught and the kernel carries on; a page fault is caught with its address
+rbis build "$here/fixtures/interrupts.rbis" -o interrupts.elf --iso > /dev/null
+for fw in bios uefi; do
+  boot interrupts.iso "int-$fw.log" "$([ $fw = uefi ] && echo uefi)"
+  for line in "[PASS] int3 caught" "back after int3: 1" "[PASS] page fault (vector 14" "at address 16" "hhdm: true" "usable memory over 1 MiB: true"; do
+    if ! grep -qF "$line" "int-$fw.log"; then echo "boot test (interrupts, $fw): the serial port never said '$line'. It said:"; cat "int-$fw.log"; exit 1; fi
+  done
+  if grep -q "FAIL" "int-$fw.log"; then cat "int-$fw.log"; exit 1; fi
+done
+echo "boot test: interrupts work on BIOS and UEFI (breakpoint caught and resumed, page fault caught at its address)."
+
 # Secure Boot: a key of our own, an image signed with it
 openssl req -newkey rsa:2048 -nodes -keyout db.key -new -x509 -sha256 -days 30 -subj "/CN=RBIScript test/" -out db.crt 2> /dev/null
 rbis build "$root/examples/os/hello-kernel.rbis" -o signed.elf --sign db.key db.crt

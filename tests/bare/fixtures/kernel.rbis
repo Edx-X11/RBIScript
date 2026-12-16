@@ -1,0 +1,129 @@
+// The parts of rbis build that kernels lean on: structs, methods, enums, match, print, tables and imports.
+import "lib/shapes.rbis"
+
+enum Mode { Idle, Busy, Done }
+
+struct Counter { count: u64, mode: Mode, limit: u32 }
+
+impl Counter {
+    fn bump(self) {
+        return 0 if self.mode == Mode.Done
+        self.count += 1
+        self.mode = self.count >= self.limit ? Mode.Done : Mode.Busy
+        return self.count
+    }
+}
+
+struct Box2 { inner: Rect, tag: u8 }
+
+var counter = Counter { count: 0, mode: Mode.Idle, limit: 3 }
+var boxed = Box2 { inner: Rect { x: 1, y: 2, w: 3, h: 4 }, tag: 7 }
+
+const SQUARES: list<u16> = [0, 1, 4, 9, 16, 25, 36, 49]
+const NAMES: list<string> = ["zero", "one", "two"]
+const PAGE_SIZE: u64 = 4096
+let words = reserve(64) as *mut u64
+
+fn mode_name(m) {
+    return match m {
+        Mode.Idle => "idle",
+        Mode.Busy => "busy",
+        Mode.Done => "done",
+        _ => "?"
+    }
+}
+
+fn classify(n) {
+    return match n {
+        0 => "zero",
+        1 | 2 | 3 => "small",
+        4..9 => "medium",
+        10..<100 => "large",
+        x if x < 0 => "negative",
+        _ => "huge"
+    }
+}
+
+fn command(cmd: string) {
+    match cmd {
+        "help" => print("help: commands are help, mem, ticks"),
+        "mem" => print("mem: {PAGE_SIZE} byte pages"),
+        "" => {},
+        other => print("unknown command: {other}")
+    }
+    return 0
+}
+
+fn scale(value, times = 2, plus = 0) { return value * times + plus }
+
+fn sum_squares() {
+    var total = 0
+    for s in SQUARES { total += s }
+    return total
+}
+
+fn first_over(limit) {
+    var i = 0
+    loop {
+        break if SQUARES[i] > limit
+        i += 1
+    }
+    return i
+}
+
+@entry
+fn kmain() {
+    print("Hello", 42, "and", -7)
+    let n = 5
+    print("n = {n}, n * 2 = {n * 2}, mode = {mode_name(Mode.Busy)}")
+
+    // structs and methods, by reference
+    print("bump:", counter.bump(), counter.bump(), counter.bump(), counter.bump())
+    print("counter:", counter.count, mode_name(counter.mode))
+    let r = Rect { x: -3, y: 4, w: 5, h: 6 }
+    print("area", r.area(), "grown", r.grow(), r.grow(by: 10), "w", r.w)
+    rect_text(r)
+    rect_text(boxed.inner)
+    boxed.inner.w = 30
+    print("boxed:", boxed.inner.area(), boxed.tag, Box2.size, Rect.size, Counter.size)
+
+    // match
+    print(classify(0), classify(2), classify(7), classify(50), classify(-4), classify(1000))
+    command("help")
+    command("mem")
+    command("")
+    command("dance")
+
+    // tables
+    print("squares:", SQUARES.len, len(SQUARES), SQUARES[7], sum_squares(), first_over(10))
+    for name in NAMES { puts("{name} ") }
+    print("")
+    print("names[2] =", NAMES[2], "len", len(NAMES[1]))
+
+    // defaults and named arguments
+    print("scale:", scale(3), scale(3, 3), scale(3, plus: 1), scale(value: 2, plus: 5, times: 10))
+
+    // addresses, ??, unsafe, strings
+    var spot = 11
+    let p = addr(spot) as *mut u64
+    *p = 12
+    print("spot", spot)
+    words[0] = 0
+    let fallback = words[0] ?? 99
+    unsafe { words[0] = 5 }
+    print("fallback", fallback, "then", words[0] ?? 99)
+    let cmd = "mem"
+    print("strings equal:", cmd == "mem", cmd != "mem", "help" == cmd)
+    print("i32", 0xFFFFFFFE as i32, "exception", exception_name(14))
+
+    // the CPU's maker, through cpuid
+    let regs = words as *mut u32
+    cpuid(0, regs)
+    words[3] = 0
+    let vendor = (words as u64 + 4) as *mut u32
+    vendor[0] = regs[1]
+    vendor[1] = regs[3]
+    vendor[2] = regs[2]
+    print("max leaf above 0:", regs[0] > 0)
+    return 0
+}

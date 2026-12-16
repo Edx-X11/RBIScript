@@ -17,6 +17,12 @@ rbis build "$here/fixtures/features.rbis" --target linux -o "$work/features" --a
 if ! diff -u "$here/fixtures/features.out" "$work/features.txt"; then echo "rbis build: features.rbis printed something else (above)."; exit 1; fi
 echo "rbis build: $(wc -l < "$here/fixtures/features.out") feature checks passed."
 
+rbis build "$here/fixtures/kernel.rbis" --target linux -o "$work/kernel-features" --asm > /dev/null
+"$work/kernel-features" > "$work/kernel.txt"
+if ! diff -u "$here/fixtures/kernel.out" "$work/kernel.txt"; then echo "rbis build: kernel.rbis printed something else (above)."; exit 1; fi
+echo "rbis build: structs, methods, enums, match, print, tables, imports and defaults work ($(wc -l < "$here/fixtures/kernel.out") lines)."
+rbis build "$here/fixtures/interrupts.rbis" -o "$work/interrupts.elf" --asm > /dev/null
+
 (cd "$here/fixtures/errors" && for f in *.rbis; do java -jar "$jar" build "$f" --target linux -o "$work/err" 2>&1 | grep -v "^Picked up"; done) > "$work/errors.txt" || true
 if ! diff -u "$here/fixtures/errors.out" "$work/errors.txt"; then echo "rbis build: an error message changed (above)."; exit 1; fi
 for f in "$here"/fixtures/errors/*.rbis; do
@@ -32,7 +38,7 @@ rbis build "$root/examples/os/hello-kernel.rbis" -o "$work/kernel.elf" --asm > /
 echo "rbis build: the example kernel runs as a Linux program and builds for Limine."
 
 if command -v as > /dev/null && command -v ld > /dev/null && command -v objcopy > /dev/null; then
-  for pair in "features 0x401000" "hello 0x401000" "kernel.elf 0xffffffff80001000"; do
+  for pair in "features 0x401000" "kernel-features 0x401000" "hello 0x401000" "kernel.elf 0xffffffff80001000" "interrupts.elf 0xffffffff80001000"; do
     set -- $pair
     sh "$here/same-as-gnu.sh" "$work/$1" "$2"
   done
@@ -58,3 +64,13 @@ for name, magic in [("requests start", 0xf6b8f4b39de7d1ae), ("base revision", 0x
     assert i >= loads[1][2] and i % 8 == 0, name
 print("rbis build: the Limine kernel has the right shape (entry %#x)." % entry)
 PY
+if command -v nm > /dev/null && [ -f "$work/interrupts.elf.gnu" ]; then
+  python3 - "$work/interrupts.elf.gnu" <<'PY'
+import subprocess, sys
+out = subprocess.run(['nm', sys.argv[1]], capture_output=True, text=True).stdout
+a = {l.split()[2]: int(l.split()[0], 16) for l in out.splitlines() if 'isr_stub_' in l}
+base = a['isr_stub_0']
+assert base % 16 == 0 and all(a[f'isr_stub_{v}'] == base + 16 * v for v in range(256)), "interrupt stubs aren't 16 bytes apart"
+print("rbis build: the 256 interrupt stubs sit 16 bytes apart, as interrupts_init expects.")
+PY
+fi

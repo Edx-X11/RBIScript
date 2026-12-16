@@ -1,0 +1,21 @@
+Hello 42 and -7
+n = 5, n * 2 = 10, mode = busy
+bump: 1 2 3 0
+counter: 3 done
+area 30 grown 42 272 w 16
+Rect at (-3, 4), 16 x 17
+Rect at (1, 2), 3 x 4
+boxed: 120 7 32 24 24
+zero small medium large negative huge
+help: commands are help, mem, ticks
+mem: 4096 byte pages
+unknown command: dance
+squares: 8 8 49 140 4
+zero one two 
+names[2] = two len 3
+scale: 6 9 7 25
+spot 12
+fallback 99 then 5
+strings equal: true false false
+i32 -2 exception page fault
+max leaf above 0: true

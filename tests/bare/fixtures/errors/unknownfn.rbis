@@ -1,2 +1,2 @@
 @entry
-fn main() { print("hi") }
+fn main() { beep(440) }

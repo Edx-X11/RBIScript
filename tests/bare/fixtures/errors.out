@@ -1,12 +1,12 @@
 argcount.rbis:2:20: add takes 2 arguments, not 1.
 badasm.rbis:2:13: asm! line 1 (frobnicate rax): rbis's assembler doesn't know frobnicate.
 breakout.rbis:2:13: break is only inside a loop.
-classtop.rbis:1:1: At the top of a bare-metal program there can only be functions, layouts and let/var/const. Code goes inside the @entry function.
+classtop.rbis:1:1: rbis build has structs and layouts, not classes: a class needs a heap.
 constchange.rbis:3:13: 'K' can't change (declare it with var).
 float.rbis:2:21: rbis build works with whole numbers; 1.5 isn't one.
-forlist.rbis:2:13: In rbis build, for loops count over a range: for i in 0..<10 { }.
-interp.rbis:3:6: Strings with {...} in them need a runtime to build; use puts(...) and put_int(...) one piece at a time.
-list.rbis:2:22: rbis build can't compile lists: with no operating system there's no memory manager behind them. The bare-metal subset has numbers, pointers, layouts, strings, calls and arithmetic.
+forlist.rbis:2:13: In rbis build, for loops count over a range (for i in 0..<10) or a constant table (for x in MAP).
+interp.rbis:3:9: A string with {...} in it is written straight out with no heap, so it goes in print(...) or puts(...).
+list.rbis:2:22: rbis build can't compile lists: with no operating system there's no memory manager behind them. The bare-metal subset has numbers, pointers, structs, strings, calls and arithmetic.
 noentry.rbis: There's nothing to start: mark the first function with @entry, or call it kmain.
 nofield.rbis:4:10: layout P has no field b.
 notptr.rbis:3:9: [...] indexes through a pointer, and this isn't one (cast it: x as *mut u32).
@@ -14,4 +14,4 @@ syntax.rbis:2:10: Expected a parameter name, found '{'.
 toomany.rbis:3:1: f takes 7 parameters; rbis build passes up to 6, in registers.
 twoentry.rbis:4:1: Only one function can be the @entry; a already is.
 undeclared.rbis:2:20: 'y' isn't declared here.
-unknownfn.rbis:2:13: There's no function called print in this program (built-in modules like fs and print need an operating system; the bare-metal prelude has putc, puts, put_int, put_hex, memset and memcpy).
+unknownfn.rbis:2:13: There's no function called beep in this program (built-in modules like fs need an operating system; the bare-metal prelude has print, putc, puts, put_int, put_hex, memset and memcpy).
