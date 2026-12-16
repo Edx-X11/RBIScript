@@ -73,7 +73,7 @@ loop {
 }
 print("k", k)
 
-// unsafe and asm are checked, and refuse to run on the JVM
+// asm! can't run on the JVM; a pointer rbis doesn't know (a hardware address) is a MemoryError, not a crash
 fn halt_cpu() { asm!("hlt") }
 try { halt_cpu() } catch (UnsupportedError e) { print("asm:", e.kind) }
 try {
@@ -81,5 +81,5 @@ try {
         let vga = 0xb8000 as *mut u16
         *vga = (0x0f as u16) << 8 | (65 as u16)
     }
-} catch (UnsupportedError e) { print("pointer:", e.kind) }
+} catch (MemoryError e) { print("pointer:", e.kind) }
 print(300 as u8, -1 as u16, "0x1F" as Int, 3.9 as Int, "2.5" as Float)

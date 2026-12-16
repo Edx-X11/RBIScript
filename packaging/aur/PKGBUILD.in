@@ -25,7 +25,7 @@ package() {
   install -dm755 "$pkgdir/usr/bin"
   cat > "$pkgdir/usr/bin/rbis" <<'LAUNCHER'
 #!/bin/sh
-exec java -Xss64m $RBIS_JAVA_OPTS -jar /usr/share/java/rbiscript/rbis.jar "$@"
+exec java -Xss64m --enable-native-access=ALL-UNNAMED $RBIS_JAVA_OPTS -jar /usr/share/java/rbiscript/rbis.jar "$@"
 LAUNCHER
   chmod 755 "$pkgdir/usr/bin/rbis"
 }

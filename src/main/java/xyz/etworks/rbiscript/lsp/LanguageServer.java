@@ -483,6 +483,9 @@ public final class LanguageServer {
                 Map.entry("service", "Code that runs in the background: `service Name(start: :login) { }`. `rbis service install file.rbis` makes it a systemd unit, Windows scheduled task or LaunchAgent."),
                 Map.entry("grain", "One object per id that takes one call at a time: `grain Wallet { }`, then `Wallet.get(\"maddie\")`. With `@persist` its fields are kept between runs."),
                 Map.entry("dialect", "A little language for `#[ ]` blocks (from Rebol): `dialect Lights { on (room: Word) => ... }`, then `Lights #[on kitchen]`. Phrases are words and `(slot: Type)`s; `?` makes a part optional, `...` takes several."),
+                Map.entry("extern", "A C function: `extern \"c\" fn strlen(s: string): u64`, called inside `unsafe { }`. Types: i8-i64, u8-u64, f32, f64, bool, string, pointers."),
+                Map.entry("layout", "C-style memory layout: `layout Header packed { magic: u32, flags: u8 { ready: 1, mode: 3 }, name: char[16] }`. `Header.new()`, `Header.at(ptr)`, `.size`, `.offset_of(name)`."),
+                Map.entry("unsafe", "Raw memory and C calls happen inside `unsafe { }`: `*p`, `p[i]`, `extern` functions, `mem.view`, `mem.string`."),
                 Map.entry("platform", "The only way an `app` reaches the world (from Roc): `platform Notes(read: [p\"~/notes\"]) { fn today() => ... }`. Its settings limit the platform itself; its functions (not `_names`) are all an app gets."),
                 Map.entry("app", "Runs with no access of its own and none of the script's names: `app \"todo\" uses Notes, Console { say(today()) }`."),
                 Map.entry("with", "Runs a block with limits: `with caps(read: [p\"~/notes\"], run: [\"git\"]) { ... }`. The block, and the tasks, timers and functions it makes, can touch only what's listed."),
@@ -590,6 +593,7 @@ public final class LanguageServer {
                 case "method" -> 6;
                 case "class", "behavior", "view", "script", "supervisor", "service", "grain", "dialect" -> 5;
                 case "platform" -> 2;
+                case "layout" -> 23;
                 case "struct" -> 23;
                 case "enum" -> 10;
                 case "interface" -> 11;
@@ -723,6 +727,9 @@ public final class LanguageServer {
                 case Node.Service s -> make("service", s.name(), "service " + s.name(), s.pos());
                 case Node.Dialect di -> make("dialect", di.name(), "dialect " + di.name(), di.pos());
                 case Node.Platform pl -> make("platform", pl.name(), "platform " + pl.name(), pl.pos());
+                case Node.Layout ly -> make("layout", ly.name(), "layout " + ly.name() + (ly.packed() ? " packed" : ""), ly.pos());
+                case Node.Extern ex -> make("fn", ex.name(), "extern \"" + ex.lib() + "\" fn " + ex.name() + "(" + params(ex.params()) + ")"
+                        + (ex.ret() == null ? "" : ": " + ex.ret()), ex.pos());
                 case Node.Rule ru -> make("rule", ru.name(), "rule \"" + ru.name() + "\" when ...", ru.pos());
                 default -> null;
             };

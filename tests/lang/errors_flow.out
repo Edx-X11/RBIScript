@@ -18,5 +18,5 @@ total 16
 k 3
 k 0
 asm: UnsupportedError
-pointer: UnsupportedError
+pointer: MemoryError
 44 65535 31 3 2.5

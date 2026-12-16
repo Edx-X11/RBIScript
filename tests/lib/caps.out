@@ -25,4 +25,4 @@ and anything it leaves out is off -> false
 a function made inside keeps its limits -> no true
 outside again -> true
 false
-caps() knows read, write, run, net and env, not speed.
+caps() knows read, write, run, net, env and native, not speed.

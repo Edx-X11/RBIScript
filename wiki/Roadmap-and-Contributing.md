@@ -18,6 +18,8 @@
 - Capabilities: `rbis --sandbox`, `--allow-read/write/run/net/env`, `with caps(...) { }` and capability values
   (`cap.read(...)`, `cap<Read, "/var/health">`)
 - Nix-style `with env(packages: [...]) { }` and Roc-style `platform`s and `app`s
+- Native code: `extern "c" fn` C calls, real memory in `unsafe` (`mem.alloc`, `*p`, `p[i]`, pointer arithmetic) and
+  `layout`s with bit fields, all bounds-checked
 - Rebol-style `dialect`s and `#[ ]` blocks, with `net.rules` (nftables and ufw) and `ui.render` built in
 - SQL-like `select ... from ... where` queries (with `group by`, `having`, `order by`, `limit`), Lucid-style `pre(x)`
   and Inform-style `rule "..." when ... { }`
@@ -29,11 +31,10 @@
 
 ## Planned
 
-Everything from E_DX's ideas list that the JVM can do is in. What's left needs RBIScript to run natively.
-
-**Needs a native target** (rbis runs on the JVM): real `unsafe` memory access, `asm!`, `#include` / `C.` calls,
-bit `layout`s at fixed addresses and eBPF `@kernel_hook`s. They already parse where noted, so code can be written
-and checked now.
+Everything from E_DX's ideas list is in except what needs RBIScript compiled to machine code: `asm!`, eBPF
+`@kernel_hook`s, reading C headers with `#include` (declare functions with `extern` instead), and layouts at fixed
+hardware addresses (a program on an operating system can't reach those). `asm!` and `@kernel_hook` already parse,
+so code can be written and checked now.
 
 ## Contributing
 

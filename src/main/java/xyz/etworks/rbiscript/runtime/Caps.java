@@ -25,7 +25,8 @@ import java.util.StringJoiner;
 public final class Caps {
 
     /** One set of limits. A null list means anything of that kind. */
-    public record Set(List<Path> read, List<Path> write, List<String> run, List<String> net, List<String> env, String origin) {
+    public record Set(List<Path> read, List<Path> write, List<String> run, List<String> net, List<String> env, boolean nativeCode,
+                      String origin) {
         boolean allowsPath(List<Path> roots, Path p) {
             if (roots == null) return true;
             Path abs = p.toAbsolutePath().normalize();
@@ -53,7 +54,8 @@ public final class Caps {
         @Override
         public String toString() {
             StringJoiner j = new StringJoiner(", ");
-            j.add("read " + show(read)).add("write " + show(write)).add("run " + show(run)).add("net " + show(net)).add("env " + show(env));
+            j.add("read " + show(read)).add("write " + show(write)).add("run " + show(run)).add("net " + show(net)).add("env " + show(env))
+                    .add("native " + (nativeCode ? "yes" : "no"));
             return j.toString();
         }
 
@@ -152,6 +154,18 @@ public final class Caps {
         }
     }
 
+    /** C functions and raw memory can do anything, so limits switch them off unless native code is allowed too. */
+    public static void nativeCode(String what) {
+        for (Set s : all()) {
+            if (!s.nativeCode()) {
+                throw RbisException.of("CapabilityError", "This script may not use native code (" + what + "): " + s.origin()
+                        + " doesn't allow it, and C code could step around every other limit.").error
+                        .hint(s.origin().startsWith("the command line") ? "Allow it with --allow-native if you trust this script to."
+                                : "Add native: true to caps(...) if this block needs it.").raise();
+            }
+        }
+    }
+
     public static boolean envAllowed(String name) {
         for (Set s : all()) if (s.env() != null && !s.env().contains(name)) return false;
         return true;
@@ -240,12 +254,12 @@ public final class Caps {
     /** caps(read: [...], write: [...], run: [...], net: [...], env: [...]): anything not named allows nothing. */
     public static Set of(Interpreter in, java.util.Map<String, Object> named, String origin) {
         for (String k : named.keySet()) {
-            if (!List.of("read", "write", "run", "net", "env").contains(k)) {
-                throw RbisException.of("ValueError", "caps() knows read, write, run, net and env, not " + k + ".");
+            if (!List.of("read", "write", "run", "net", "env", "native").contains(k)) {
+                throw RbisException.of("ValueError", "caps() knows read, write, run, net, env and native, not " + k + ".");
             }
         }
         return new Set(paths(in, named.get("read")), paths(in, named.get("write")), names(named.get("run")),
-                names(named.get("net")), names(named.get("env")), origin);
+                names(named.get("net")), names(named.get("env")), Values.truthy(named.get("native")), origin);
     }
 
     private static boolean isAll(Object v) {

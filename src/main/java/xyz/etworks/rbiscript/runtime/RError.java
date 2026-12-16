@@ -22,7 +22,8 @@ public final class RError {
             Map.entry("SyntaxError", "Error"), Map.entry("RangeError", "ValueError"), Map.entry("PackageError", "ShellError"),
             Map.entry("AIError", "Error"), Map.entry("StateError", "IOError"),
             Map.entry("DialectError", "Error"), Map.entry("CapabilityError", "Error"),
-            Map.entry("EnvError", "Error"));
+            Map.entry("EnvError", "Error"), Map.entry("MemoryError", "Error"), Map.entry("NativeError", "Error"),
+            Map.entry("UnsafeError", "Error"));
 
     public final String kind;
     public final String message;

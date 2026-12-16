@@ -3,6 +3,21 @@
 Releases are numbered `<series>.<build>`; the series is `revision` in `pom.xml`. Every release is on the
 [releases page](https://github.com/Edx-X11/RBIScript/releases).
 
+## 0.10
+
+- **C functions**: `extern "c" fn strlen(s: string): u64`, called inside `unsafe`. Any library (`"m"`,
+  `"sqlite3"`, a path); integers, floats, bool, strings and pointers cross over. Works on Java 21 and newer.
+- **Real memory**: `mem.alloc`, `*p`, `p[i]`, `p + n`, `p as *mut u8`, `mem.cstring`/`string`/`bytes`/`view`/`free`.
+  Every read and write is checked against memory rbis knows, so an overrun, a use after free or a hardware address
+  is a `MemoryError`, never a crash.
+- **Layouts**: `layout Header packed { magic: u32, flags: u8 { ready: 1, mode: 3 }, name: char[16] }` with C
+  alignment, bit fields and `char[n]` strings; `.new()`, `.at(ptr)`, `.size`, `.offset_of()`, `.fields()`.
+- Native code is off under `--sandbox`, `with caps` and apps unless allowed (`--allow-native`, `caps(native: true)`).
+  New errors: `UnsafeError`, `MemoryError`, `NativeError`. A pointer outside a known block is now a `MemoryError`.
+- Launchers pass `--enable-native-access=ALL-UNNAMED`; the jar's manifest says the same for Java 22+.
+- Fixed: a hex number in a literal type (`*(0xb8000 as *mut u16)`) crashed the parser.
+- New example: `examples/native.rbis` (`uname()` into a `struct utsname`).
+
 ## 0.9
 
 - **`with env(packages: [...], vars:, path:, dir:, pure:)`** (from Nix): programs a block needs are found, or

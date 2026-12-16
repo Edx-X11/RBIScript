@@ -26,7 +26,7 @@
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-    <revision>0.9-dev</revision>
+    <revision>0.10-dev</revision>
     <main.class>xyz.etworks.rbiscript.Main</main.class>
     <skipTests>false</skipTests>
   </properties>
@@ -81,6 +81,8 @@
             </manifest>
             <manifestEntries>
               <Implementation-Vendor>RBIndustries</Implementation-Vendor>
+              <!-- extern fn and mem: Java 22+ reads this; the launchers also pass the flag (Java 21) -->
+              <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
             </manifestEntries>
           </archive>
         </configuration>

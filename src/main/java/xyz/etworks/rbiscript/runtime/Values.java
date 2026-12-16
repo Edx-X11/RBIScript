@@ -43,6 +43,8 @@ public final class Values {
         if (v instanceof RBlock) return "Block";
         if (v instanceof Caps.Set) return "Caps";
         if (v instanceof Cap) return "Cap";
+        if (v instanceof RLayout) return "Layout";
+        if (v instanceof RLayout.View lv) return lv.layout().name;
         if (v instanceof Platforms.RPlatform) return "Platform";
         if (v instanceof xyz.etworks.rbiscript.lib.Environments.Spec) return "Environment";
         if (v instanceof RDialect) return "Dialect";

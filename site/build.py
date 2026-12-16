@@ -53,7 +53,7 @@ KEYWORDS = set("""if else unless match for in while loop break continue return t
 after spawn await expect on send rule when with""".split())
 # select ... from ... where ...: only keywords when they aren't a method name (.where, .select)
 QUERY = set("""select distinct from where group by into having order desc asc limit offset""".split())
-DECL = set("""let var const fn class struct enum interface impl type behavior view state script supervisor service fuzz grain dialect platform app uses peg init body import as is
+DECL = set("""let var const fn class struct enum interface impl type behavior view state script supervisor service fuzz grain dialect platform app uses extern layout packed peg init body import as is
 implements extends static pub priv readonly mut unsafe coroutine chan test bench new and or not timeout""".split())
 TYPES = set("""Int Float String Bool List Map Table Any Void Symbol Path Fn Tuple Range Dec int float string str bool
 list map table any void dec u8 u16 u32 u64 i8 i16 i32 i64 f32 f64""".split())

@@ -7,7 +7,7 @@ where java >nul 2>nul || (echo rbis needs Java 21 or newer: winget install Eclip
 rem Switch the console to UTF-8 while rbis runs (so ticks, arrows and box lines show properly), then put it back.
 for /f "tokens=2 delims=:." %%c in ('chcp') do set "RBIS_OLDCP=%%c"
 chcp 65001 >nul
-java -Xss64m -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dstdin.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 %RBIS_JAVA_OPTS% -jar "%JAR%" %*
+java -Xss64m --enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dstdin.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 %RBIS_JAVA_OPTS% -jar "%JAR%" %*
 set "RBIS_CODE=%ERRORLEVEL%"
 if defined RBIS_OLDCP chcp %RBIS_OLDCP% >nul
 exit /b %RBIS_CODE%

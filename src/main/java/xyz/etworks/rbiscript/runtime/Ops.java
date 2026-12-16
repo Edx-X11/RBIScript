@@ -41,6 +41,14 @@ public final class Ops {
     }
 
     public static Object binary(Interpreter in, String op, Object a, Object b) {
+        if (a instanceof RPointer p && (op.equals("+") || op.equals("-")) && b instanceof Long n) { // p + 1: the next item
+            long step = Ffi.sizeOf(p.type());
+            return new RPointer(p.address() + (op.equals("+") ? n : -n) * step, p.type(), p.mutable());
+        }
+        if (a instanceof RPointer p && op.equals("-") && b instanceof RPointer q) return (p.address() - q.address()) / Ffi.sizeOf(p.type());
+        if (a instanceof RPointer p && b instanceof RPointer q && (op.equals("==") || op.equals("!="))) {
+            return op.equals("==") == (p.address() == q.address());
+        }
         switch (op) {
             case "==" -> {
                 return Values.equal(a, b);
