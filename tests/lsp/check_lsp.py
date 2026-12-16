@@ -65,6 +65,8 @@ class Sheep {
 
 let notes = fs.read("notes.txt")
 print(greet("Rbi"))
+let names = select s.name from s in [Sheep("Rbi")] order by s.name
+rule "quiet" when notes.len() == 0 { print("no notes") }
 '''
 uri = 'file:///tmp/demo.rbis'
 lines = text.split('\n')
@@ -100,7 +102,10 @@ loc = request('textDocument/definition', at('greet("Rbi")', 1))
 check('definition jumps to the fn name', loc['range']['start'] == {'line': 3, 'character': 3})
 symbols = request('textDocument/documentSymbol', {'textDocument': {'uri': uri}})
 names = [s['name'] for s in symbols]
-check('outline lists the declarations', names == ['greet', 'Mood', 'Sheep', 'notes'])
+check('outline lists the declarations and rules', names == ['greet', 'Mood', 'Sheep', 'notes', 'names', 'quiet'])
+check('a rule shows as an event in the outline', [s['kind'] for s in symbols if s['name'] == 'quiet'] == [24])
+q_hover = request('textDocument/hover', at('select', 1))['contents']['value']
+check('hover on select explains queries', 'group by' in q_hover)
 sheep = [s for s in symbols if s['name'] == 'Sheep'][0]
 check('outline nests members', sorted(c['name'] for c in sheep['children']) == ['init', 'name', 'speak'])
 check('a field ends on its own line', [c for c in sheep['children'] if c['name'] == 'name'][0]['range']['end']['line'] == 10)

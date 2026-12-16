@@ -242,6 +242,20 @@
           "match": "\\b(if|else|unless|match|for|in|while|loop|break|continue|return|try|catch|finally|throw|defer|using|after|spawn|await|yield|expect|on|send|goto_state)\\b"
         },
         {
+          "comment": "rule \"name\" when ... { }",
+          "match": "\\b(rule)\\s+(?=[\"'])|(?<=[\"'])\\s+(when)\\b",
+          "captures": { "1": { "name": "keyword.control.rbis" }, "2": { "name": "keyword.control.rbis" } }
+        },
+        {
+          "comment": "select queries: the clause words, but not .where( or .select( method calls",
+          "match": "(?<![.\\w])(select|distinct|from|where|group\\s+by|into|having|order\\s+by|desc|asc|limit|offset)\\b(?!\\s*[(=])",
+          "name": "keyword.control.query.rbis"
+        },
+        {
+          "match": "\\b(pre)(?=\\()",
+          "name": "support.function.builtin.rbis"
+        },
+        {
           "name": "storage.modifier.rbis",
           "match": "\\b(let|var|const|fn|class|struct|enum|interface|impl|type|behavior|view|state|init|body|import|as|is|implements|extends|static|pub|priv|readonly|mut|unsafe|coroutine|chan|test|bench|fuzz|service|grain|new|and|or|not|timeout)\\b"
         },

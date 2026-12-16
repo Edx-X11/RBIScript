@@ -3,6 +3,18 @@
 Releases are numbered `<series>.<build>`; the series is `revision` in `pom.xml`. Every release is on the
 [releases page](https://github.com/Edx-X11/RBIScript/releases).
 
+## 0.6
+
+- **Queries**: `select p.name from p in people where p.age >= 18 order by p.age desc limit 3`, with
+  `group by key into g` (`g.key`, `g.items`, `g.count`), `having`, several `order by` keys (`asc`/`desc`, ties keep
+  their order, `nil` last, column names allowed), `offset` and `select distinct`. One column gives plain values,
+  several (or a named one) give tables. The clause words are only keywords inside a query.
+- **`pre(x)`** (from Lucid): the value a variable had before its latest change, or `pre(x, otherwise)`.
+- **Rules** (from Inform 7): `rule "low health" when player.hp < 20 { }` runs each time its condition turns true,
+  looked at again only when something it reads changes. The `rules` module lists them, switches them off and on and
+  counts how often they ran. New example: `examples/package-report.rbis`.
+- The language server, VS Code grammar, site highlighter and EBNF know the new syntax; rules show in the outline.
+
 ## 0.5
 
 - **The `ai` module** (off until you turn it on): `ai.ask`, `ai.chat`, `ai.extract(text, as: Struct)` and

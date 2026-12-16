@@ -53,6 +53,8 @@ public final class Interpreter {
     public final List<RFunction> toolFunctions = new ArrayList<>();
     /** Per-run state that library modules keep (ai settings, persisted values...). */
     public final Map<String, Object> extras = new java.util.concurrent.ConcurrentHashMap<>();
+    /** rule "..." when ... { } blocks. */
+    public final Rules rules = new Rules();
 
     static boolean isIdentifier(String s) {
         return s.matches("[A-Za-z_][A-Za-z0-9_]*");
@@ -368,6 +370,10 @@ public final class Interpreter {
             case Expect x -> {
                 return Expecter.run(this, x, env);
             }
+            case Rule r -> {
+                rules.add(this, r, env);
+                return null;
+            }
             case Service sv -> {
                 // as a service (rbis --service Name file.rbis), only that service's code runs; run directly, each
                 // service runs where it's written, so it can be tried in the foreground
@@ -621,6 +627,18 @@ public final class Interpreter {
             }
             case TableComprehension c -> {
                 return tableComprehension(c, env);
+            }
+            case Query q -> {
+                return Queries.run(this, q, env);
+            }
+            case Pre pr -> {
+                Binding b = env.find(pr.name());
+                if (b == null) {
+                    throw RbisException.of("NameError", "'" + pr.name() + "' hasn't been declared, so it has no earlier value.").error
+                            .hint("pre(x) gives the value x had before it last changed.").raise();
+                }
+                if (b.hasPrevious) return b.previous;
+                return pr.otherwise() == null ? null : eval(pr.otherwise(), env);
             }
             case Comprehension c -> {
                 return comprehension(c, env);
@@ -893,8 +911,13 @@ public final class Interpreter {
             case Member m -> {
                 Object obj = m.obj() instanceof SelfRef ? eval(m.obj(), env) : eval(m.obj(), env);
                 Methods.setMember(this, obj, m.name(), value, env);
+                rules.changed(this, "." + m.name());
             }
-            case Index ix -> Methods.setIndex(this, eval(ix.obj(), env), eval(ix.index(), env), value);
+            case Index ix -> {
+                Object key = eval(ix.index(), env);
+                Methods.setIndex(this, eval(ix.obj(), env), key, value);
+                if (key instanceof String || key instanceof Sym) rules.changed(this, "." + Values.str(key));
+            }
             case Deref d -> throw pointerError(eval(d.e(), env));
             default -> throw RbisException.type("Can't assign to that.");
         }
@@ -918,9 +941,12 @@ public final class Interpreter {
                 Types.check(this, value, b.type, env, "'" + name + "'");
             }
             if (b.sysfs != null) Bindings.writeSysfs(b, value);
+            b.previous = b.value;
+            b.hasPrevious = true;
             b.value = value;
             if (b.persist != null) b.persist.changed();
             if (b.hook != null) runHook(b.hookParam, b.hook, b.hookEnv, value, null);
+            rules.changed(this, name);
             return;
         }
         RObject holder = env.fieldHolder(name);

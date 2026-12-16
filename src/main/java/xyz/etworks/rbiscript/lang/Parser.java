@@ -100,6 +100,9 @@ public final class Parser {
                 case "supervisor" -> {
                     if (peek(1).kind() == Kind.IDENT) return supervisorDecl();
                 }
+                case "rule" -> {
+                    if (peek(1).kind() == Kind.STRING || peek(1).kind() == Kind.RAW_STRING) return ruleDecl();
+                }
                 case "service" -> {
                     if (peek(1).kind() == Kind.IDENT && (peek(2).isOp("(") || peek(2).isOp("{"))) return serviceDecl();
                 }
@@ -807,6 +810,190 @@ public final class Parser {
         return new Service(pos(k), name, args, block());
     }
 
+    private Node ruleDecl() {
+        Token k = next();
+        Token name = next();
+        if (!peek().isWord("when")) {
+            throw err(peek(), "A rule says when it runs: rule " + quoted(name.text()) + " when <condition> { ... }",
+                    "For example: rule \"low health\" when player.hp < 20 { print(\"Find a potion!\") }");
+        }
+        next();
+        Node when = condition();
+        skipNewlines();
+        if (!peek().isOp("{")) throw err(peek(), "Expected the rule's block { ... } after its condition.", null);
+        java.util.Set<String> reads = new java.util.LinkedHashSet<>();
+        namesRead(when, reads);
+        if (reads.isEmpty()) {
+            throw err(k, "This rule's condition doesn't read any variables, so it could never change.",
+                    "Rules run when something they look at changes, like rule \"dark\" when hour >= 21 { ... }");
+        }
+        return new Rule(pos(k), name.text(), when, block(), reads);
+    }
+
+    private static String quoted(String s) {
+        return "\"" + s + "\"";
+    }
+
+    /** The variables and fields an expression looks at (so a rule knows when to check itself again). */
+    public static void namesRead(Object o, java.util.Set<String> out) {
+        if (o instanceof List<?> l) {
+            for (Object x : l) namesRead(x, out);
+            return;
+        }
+        if (!(o instanceof Record r)) return;
+        if (r instanceof Ident id) out.add(id.name());
+        if (r instanceof Member m) out.add("." + m.name());
+        if (r instanceof Lambda) return; // a function inside the condition runs later, with its own names
+        for (java.lang.reflect.RecordComponent c : r.getClass().getRecordComponents()) {
+            try {
+                Object v = c.getAccessor().invoke(r);
+                if (v instanceof Record || v instanceof List<?>) namesRead(v, out);
+            } catch (ReflectiveOperationException e) {
+                // not part of the tree
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------- queries
+
+    private static final java.util.Set<String> QUERY_WORDS =
+            java.util.Set.of("from", "where", "group", "having", "order", "limit", "offset");
+
+    /** After the word select: is this a query (a from comes before the statement ends)? */
+    private boolean isQueryAhead() {
+        // select = ..., x.select, f(select, ...) use it as a plain name; "select (a + b) from ..." is still a query
+        if (peek().isOp(".") || peek().isOp("=") || peek().isOp(")") || peek().isOp(",")) return false;
+        int depth = 0;
+        for (int j = p; j < t.size(); j++) {
+            Token x = t.get(j);
+            if (x.kind() == Kind.EOF) return false;
+            if (x.isOp("(") || x.isOp("[") || x.isOp("{")) depth++;
+            else if (x.isOp(")") || x.isOp("]") || x.isOp("}")) {
+                if (--depth < 0) return false;
+            } else if (depth == 0 && x.isWord("from")) {
+                return j > p;
+            } else if (depth == 0 && (x.kind() == Kind.NEWLINE || x.isOp(";"))) {
+                int q = j;
+                while (q < t.size() && t.get(q).kind() == Kind.NEWLINE) q++;
+                if (q < t.size() && t.get(q).isWord("from")) return j > p;
+                if (x.isOp(";") || q >= t.size() || !t.get(q).isWord("from")) return false;
+            }
+        }
+        return false;
+    }
+
+    /** Moves past line breaks only when the next line carries on the query. */
+    private boolean queryWord(String w) {
+        int q = p;
+        while (q < t.size() && t.get(q).kind() == Kind.NEWLINE) q++;
+        if (q < t.size() && t.get(q).isWord(w)) {
+            p = q;
+            return true;
+        }
+        return false;
+    }
+
+    private Node query(Pos at) {
+        boolean distinct = false;
+        if (peek().isWord("distinct") && peek(1).kind() != Kind.NEWLINE && !peek(1).isWord("from")) {
+            next();
+            distinct = true;
+        }
+        List<Column> columns = new ArrayList<>();
+        boolean save = noBlock;
+        noBlock = true;
+        try {
+            do {
+                skipNewlines();
+                String name = null;
+                if (peek().kind() == Kind.IDENT && peek(1).isOp(":") && !QUERY_WORDS.contains(peek().text())) {
+                    name = next().text();
+                    next();
+                }
+                Node e = expr();
+                columns.add(new Column(name != null ? name : columnName(e, columns.size()), e, name != null));
+            } while (peek().isOp(",") && next() != null);
+            if (!queryWord("from")) {
+                throw err(peek(), "Expected from after the columns: select ... from x in list",
+                        "For example: select p.name from p in people where p.age >= 18");
+            }
+            next();
+            List<String> vars = new ArrayList<>();
+            vars.add(ident("the name for each row (from p in people)"));
+            while (peek().isOp(",")) {
+                next();
+                vars.add(ident("a second name"));
+            }
+            if (!peek().isWord("in")) {
+                throw err(peek(), "Expected in: from " + vars.get(0) + " in <list>",
+                        "The name before in stands for one row at a time.");
+            }
+            next();
+            Node source = expr();
+            Node where = null, groupBy = null, having = null, limit = null, offset = null;
+            String into = null;
+            List<OrderKey> order = new ArrayList<>();
+            if (queryWord("where")) {
+                next();
+                where = expr();
+            }
+            if (queryWord("group")) {
+                Token g = next();
+                if (!peek().isWord("by")) throw err(peek(), "Expected by: group by <key> into <name>", null);
+                next();
+                groupBy = expr();
+                if (!peek().isWord("into")) {
+                    throw err(g, "Name the groups: group by " + "<key> into g",
+                            "Then the columns, having and order by can use g.key, g.items and g.count.");
+                }
+                next();
+                into = ident("a name for each group");
+                if (queryWord("having")) {
+                    next();
+                    having = expr();
+                }
+            } else if (queryWord("having")) {
+                throw err(peek(), "having filters groups, so it comes after group by ... into ...",
+                        "To filter rows, use where.");
+            }
+            if (queryWord("order")) {
+                next();
+                if (!peek().isWord("by")) throw err(peek(), "Expected by: order by <key> [desc]", null);
+                next();
+                do {
+                    skipNewlines();
+                    Node key = expr();
+                    boolean desc = false;
+                    if (peek().isWord("desc") || peek().isWord("descending")) {
+                        next();
+                        desc = true;
+                    } else if (peek().isWord("asc") || peek().isWord("ascending")) {
+                        next();
+                    }
+                    order.add(new OrderKey(key, desc));
+                } while (peek().isOp(",") && next() != null);
+            }
+            if (queryWord("limit")) {
+                next();
+                limit = expr();
+            }
+            if (queryWord("offset")) {
+                next();
+                offset = expr();
+            }
+            return new Query(at, distinct, columns, vars, source, where, groupBy, into, having, order, limit, offset);
+        } finally {
+            noBlock = save;
+        }
+    }
+
+    /** select p.name, p.age makes rows {name:, age:}; other expressions are col1, col2, ... */
+    private static String columnName(Node e, int index) {
+        if (e instanceof Member m) return m.name();
+        if (e instanceof Ident id) return id.name();
+        return "col" + (index + 1);
+    }
+
     private Node supervisorDecl() {
         Token k = next();
         String name = ident("the supervisor's name");
@@ -1450,6 +1637,24 @@ public final class Parser {
             }
             case "match" -> {
                 return matchExpr(at);
+            }
+            case "select" -> {
+                if (isQueryAhead()) return query(at);
+            }
+            case "pre" -> {
+                if (peek().isOp("(") && peek(1).kind() == Kind.IDENT && (peek(2).isOp(")") || peek(2).isOp(","))) {
+                    next();
+                    String name = next().text();
+                    Node otherwise = null;
+                    if (peek().isOp(",")) {
+                        next();
+                        skipNewlines();
+                        otherwise = expr();
+                    }
+                    skipNewlines();
+                    expectOp(")");
+                    return new Pre(at, name, otherwise);
+                }
             }
             case "after" -> {
                 boolean save = noArrowLambda;

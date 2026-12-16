@@ -255,3 +255,36 @@ call and loaded the next time it's asked for, so a grain picks up where it left 
 `Wallet.forget("kyota")` removes one. Calling `Wallet()` directly is an error: grains come from `get`. Two grains
 calling each other at the same moment would wait for each other, so rbis gives up after a minute and says so.
 
+## Rules (ideas from Inform 7)
+
+A rule runs its block whenever its condition **turns** true:
+
+```rbis
+class Player { var hp = 100 }
+let player = Player()
+var theme = :light
+var hour = 12
+
+rule "low health" when player.hp < 20 {
+    print("Find a potion!")
+}
+
+rule "night mode" when hour >= 21 or hour < 7 {
+    theme = :dark
+}
+
+player.hp = 12                       // prints "Find a potion!"
+hour = 22                            // theme is now :dark
+```
+
+rbis looks at a rule again each time a variable or field its condition reads is changed (`player`, `.hp` above), so
+nothing polls. A rule whose condition is already true when it's declared runs straight away. It runs once when the
+condition becomes true, and not again until the condition has been false in between, so a rule that changes what it
+reads (`rule "cap" when level > 3 { level = 3 }`) doesn't loop. Declaring a rule with a name that's already used
+replaces the old one.
+
+The `rules` module looks after them: `rules.list()` (each one's `name`, `on`, `fired` count and what it `reads`),
+`rules.off(name)`, `rules.on(name)` (which looks again straight away), `rules.fired(name)`, and `rules.check()` to
+look at every rule after a change rbis can't see, like an item pushed onto a list. A condition that reads nothing
+that can change (`rule "x" when true`) is a syntax error.
+

@@ -15,6 +15,8 @@
 - Udon-inspired behaviors (events by name, `@synced` + `sync()`, ownership), Papyrus-style `script`s with timers and
   system events (power, network, USB, VR headsets, disk space), Erlang-style `supervisor`s with three
   strategies, `fs.watch`, text-drawn views, class `state`s, `@wrap`
+- SQL-like `select ... from ... where` queries (with `group by`, `having`, `order by`, `limit`), Lucid-style `pre(x)`
+  and Inform-style `rule "..." when ... { }`
 - Janet-style `peg { }` grammars
 - RBI modules: rose, crate (.rbicrate v1.0), weather, baafetch
 - Tools: the prompt, `rbis check`, `rbis test` with `test`/`bench`/`fuzz` blocks, friendly errors, the language server
@@ -26,11 +28,11 @@
 These came from E_DX's ideas list. They're **not in rbis yet**; this is the order they're likely to arrive.
 
 **Next**
-- Rebol-style dialects (`ui.render [...]`, `os.net.rules [...]`) and SQL-like `select ... from ... where`
-- Lucid-style `pre(x)` signals and Inform-style `rule "..." when ... { }`
+- Rebol-style dialects (`ui.render [...]`, `os.net.rules [...]`)
+- Capabilities (`cap<ReadOnly, "/var/health">`)
 
 **Later**
-- Capabilities (`cap<ReadOnly, "/var/health">`), Roc-style platforms and Nix-style `with env(packages: [...])`
+- Roc-style platforms and Nix-style `with env(packages: [...])`
 
 **Needs a native target** (rbis runs on the JVM): real `unsafe` memory access, `asm!`, `#include` / `C.` calls,
 bit `layout`s at fixed addresses and eBPF `@kernel_hook`s. They already parse where noted, so code can be written

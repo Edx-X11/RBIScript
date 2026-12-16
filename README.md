@@ -131,6 +131,7 @@ system events, Udon-inspired `behavior`s, WitcherScript-style class `state`s and
 | `hw` | GPU, CPU, RAM, audio, VR headsets, CPU temperature |
 | `fs`, `json`, `http` | Files and paths (`p"~/x" / "y"`), JSON, web requests and downloads |
 | `time`, `math`, `term` | Clocks and timing, maths, questions, menus and progress bars |
+| `ai`, `rules`, `sys.state` | Ask a language model (off until you turn it on), the program's `rule`s, saved `@persist` values |
 | `rbi.rose` | [E_DX Rose](https://github.com/Edx-X11/E_DX-Rose) colours for terminal text |
 | `rbi.crate` | Pack, verify and unpack [`.rbicrate`](https://github.com/Edx-X11/rbicrate) archives |
 | `rbi.weather` | Live weather from EDX Live Weather (the VRChat board's data) |
@@ -167,9 +168,9 @@ update from `wiki/` automatically.
 
 ## Roadmap
 
-Next up: `rbi script` inside rbi.jar, an AUR package, the VS Code extension on Open VSX and a language server.
-Later: a graphical view renderer for RBI OS apps, systemd/udev `service` blocks, Rebol-style dialects and more. The [roadmap](https://script.etworks.xyz/roadmap.html) lists everything and what
-works today.
+Done lately: services, fuzzing, views in windows, the `ai` module, `@persist` and grains, `select` queries, `pre(x)`
+and rules. Next up: Rebol-style dialects and capabilities. The [roadmap](https://script.etworks.xyz/roadmap.html) lists
+everything and what works today.
 
 ## Licence
 
