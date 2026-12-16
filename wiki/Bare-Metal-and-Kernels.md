@@ -54,7 +54,8 @@ that it's the stick.
 
 A bigger example is [`examples/os/hello-kernel.rbis`](https://github.com/Edx-X11/RBIScript/blob/main/examples/os/hello-kernel.rbis).
 It draws a gradient across the screen, prints the screen size, works out `fib(20)` and reads the CPU's maker with
-`cpuid`.
+`cpuid`. The biggest is the [RBI Kernel](https://github.com/Edx-X11/RBI-OS-), RBI OS's kernel, with interrupts, a
+timer, a UK keyboard, a memory manager and a shell, all in RBIScript.
 
 ## What you can use
 
@@ -63,19 +64,130 @@ the CPU:
 
 | Works | Notes |
 |---|---|
-| Whole numbers | 64-bit. `+ - * / % **`, bit operators, comparisons, `and`/`or`, `? :`. `/` rounds toward zero and `%` takes the divisor's sign, as everywhere in RBIScript |
+| Whole numbers and bools | 64-bit. `+ - * / % **`, bit operators, comparisons, `and`/`or`, `? :`, `??`. `/` rounds toward zero and `%` takes the divisor's sign, as everywhere in RBIScript. Comparisons give `true`/`false` |
 | `let`, `var`, `const` | in functions, and at the top for globals |
-| `if`, `while`, `loop`, `for i in a..<b` | with `break`, `continue`, `return`, and `x() if cond` / `unless` |
-| Functions | up to 6 parameters; recursion is fine |
-| Pointers | `x as *mut u32`, `*p`, `p[i]`, `p + n` (counts items), `q - p` |
+| `if`, `while`, `loop`, `for` | `for i in a..<b` and `for x in TABLE`, with `break`, `continue`, `return`, and `x() if cond` / `unless` |
+| `match` | on numbers, ranges, strings, enum values and constants, with `a \| b`, guards and names that catch the rest |
+| Functions | up to 6 parameters, with defaults and named arguments; recursion is fine. A function with no return type gets one from what it returns |
+| Structs | `struct` with `impl` methods and `self`, nested structs, global and local struct values |
+| Enums | variants without data: `Mode.Idle` |
+| Pointers | `x as *mut u32`, `*p`, `p[i]`, `p + n` (counts items), `q - p`, `addr(x)` |
 | Layouts | `p.field` through a pointer, including bit fields and array fields, and `Name.size` |
-| Strings | `"text"` is a pointer to bytes ending in 0; `ord("A")` is 65 |
-| `reserve(n)` | at the top: an `n`-byte buffer, zeroed when the kernel starts |
+| Strings | `"text"` is a pointer to bytes ending in 0; `ord("A")` is 65; `==` and `match` compare the text |
+| `print(...)` and `"{x}"` | written straight out, no heap needed (see below) |
+| Tables | `const MAP: list<u8> = [...]` or `list<string>`: constant data, read with `MAP[i]`, `MAP.len` |
+| `reserve(n)` | at the top: an `n`-byte buffer, zeroed when the kernel starts. `reserve(Task.size * 64) as *mut Task` makes a table of structs |
+| `import "file.rbis"` | pulls in another file's functions, structs and globals, each file once |
 | `asm!("...")` | any x86-64 instruction, inline |
+| `@interrupt` | one function that every interrupt and exception reaches (see below) |
 
-Floats, lists, tables, string interpolation (`"{x}"`), classes, closures and `try` need a runtime, so `rbis build`
-refuses them with a message that says what to use instead. Imports are allowed, so the same file can sit in a
-project, but modules like `fs` and `print` aren't there to call.
+Floats, growable lists and tables, classes, closures and `try` need a runtime, so `rbis build` refuses them with a
+message that says what to use instead. Modules like `fs` aren't there to call.
+
+### Structs, enums and match
+
+Structs are reached by reference: a struct variable or parameter holds the struct's address, so a method that changes
+`self.count` changes the caller's struct, and passing one around costs nothing.
+
+```rbis-bare
+enum Mode { Idle, Busy, Done }
+
+struct Counter { count: u64, mode: Mode, limit: u32 }
+
+impl Counter {
+    fn bump(self, by = 1) {
+        return 0 if self.mode == Mode.Done
+        self.count += by
+        self.mode = self.count >= self.limit ? Mode.Done : Mode.Busy
+        return self.count
+    }
+}
+
+var counter = Counter { count: 0, mode: Mode.Idle, limit: 5 }
+
+fn mode_name(m) {
+    return match m {
+        Mode.Idle => "idle",
+        Mode.Busy => "busy",
+        _ => "done"
+    }
+}
+
+@entry
+fn kmain() {
+    print(counter.bump(), counter.bump(by: 3), mode_name(counter.mode))   // 1 4 busy
+    counter.bump(by: 10)
+    print("now {counter.count}, {mode_name(counter.mode)}")              // now 14, done
+}
+```
+
+### print and "{x}" strings
+
+`print` works as it does everywhere in RBIScript: values with spaces between them and a new line after. Text prints
+as text, `true` and `false` as words, and numbers in decimal. A `"{x}"` string inside `print` or `puts` is written out
+piece by piece.
+
+Used as a value instead (`log("Free: {n} MiB")`), a `"{x}"` string is built in a 256-byte buffer that belongs to that
+line of code. It's filled in again each time the line runs, so keep the result only until that line runs again.
+Longer text is cut off.
+
+### Tables and imports
+
+```rbis-bare
+const SQUARES: list<u16> = [0, 1, 4, 9, 16, 25]
+const NAMES: list<string> = ["zero", "one", "two"]
+
+@entry
+fn kmain() {
+    var total = 0
+    for s in SQUARES { total += s }
+    print("sum of", SQUARES.len, "squares:", total, "and", NAMES[2])   // sum of 6 squares: 55 and two
+}
+```
+
+`import "drivers/keyboard.rbis"` reads another file, relative to the one importing it, so a kernel can be split
+into parts. The RBI Kernel imports one file per driver.
+
+### Interrupts
+
+Mark one function `@interrupt`. Every interrupt and CPU exception arrives there with an `InterruptFrame`: the
+registers when it happened, `vector`, `error_code`, `rip`, `cs`, `rflags` and `rsp`. `rbis build` writes the 256
+entry stubs that save the registers, call your function, put the registers back and return with `iretq`. The
+prelude's `interrupts_init()` fills the interrupt table with them and loads it. Interrupts stay off until you call
+`sti()`.
+
+```rbis-bare
+var breakpoints = 0
+
+@interrupt
+fn on_interrupt(frame: *InterruptFrame) {
+    if frame.vector == 3 {             // int3: count it and carry on
+        breakpoints += 1
+        return 0
+    }
+    print("[PANIC] {exception_name(frame.vector)} at {frame.rip}, address {read_cr2()}")
+    halt()
+}
+
+@entry
+fn kmain() {
+    interrupts_init()
+    int3()
+    print("breakpoints:", breakpoints)
+    let nowhere = 16 as *mut u64
+    print(*nowhere)                    // a page fault: on_interrupt reports it
+}
+```
+
+Returning from the handler resumes where the interrupt happened. For a page fault that means trying the same
+instruction again, so stop or fix the cause first. Hardware IRQs arrive here too once the PIC (or APIC) is set up;
+the RBI Kernel's `pic.rbis` and `pit.rbis` show how.
+
+### Memory
+
+`memmap_count()` and `memmap_entry(i)` read Limine's memory map. Each entry has `base`, `length` and `kind`, where
+0 is usable RAM. `hhdm_offset()` is where Limine maps all physical memory, so `phys + hhdm_offset()` reaches any
+physical address. The RBI Kernel's `pmm.rbis` builds a page allocator from them.
 
 ### Pointers and layouts
 
@@ -152,7 +264,17 @@ And these built-ins become single instructions:
 | `inb(port)`, `inw`, `inl` | `in` |
 | `cli()`, `sti()`, `hlt()`, `pause()` | the same names |
 | `framebuffer()`, `font_glyphs()` | Limine's framebuffer, and the font's bitmaps |
+| `memmap_count()`, `memmap_entry(i)`, `hhdm_offset()` | Limine's memory map and its map of all physical memory |
+| `lidt(p)`, `lgdt(p)`, `invlpg(addr)` | load a descriptor table; drop one page from the TLB |
+| `read_cr2()`, `read_cr3()`, `write_cr3(v)` | the faulting address; the page tables in use |
+| `rdmsr(n)`, `wrmsr(n, v)` | model-specific registers, as 64-bit values |
+| `cpuid(leaf, out)` | `eax`, `ebx`, `ecx`, `edx` into `out[0..3]` (`*mut u32`) |
+| `int3()`, `isr_stubs()`, `addr(x)` | a breakpoint; where the interrupt stubs are; where a variable lives |
 | `target_is_linux()` | 1 on the linux target, 0 on limine, so code can do both |
+
+The prelude also has `str_eq` and `str_len`, `interrupts_init()` and `idt_set_gate(vector, handler, attributes)`,
+and `exception_name(vector)`. Setting `text_hook = my_putc` sends all screen text to a function of your own, which
+is how the RBI Kernel draws its console with its own font. A variable holding a function can be called like one.
 
 ## Assembly in a kernel
 

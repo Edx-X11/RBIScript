@@ -21,8 +21,19 @@ Releases are numbered `<series>.<build>`; the series is `revision` in `pom.xml`.
 - **The kernel assembler** adds memory operands, 8/16-bit registers, `push`/`pop`, `call`, `in`/`out`, `setCC`,
   `movzx`/`movsx`, `idiv`, `lidt`/`lgdt`, `iretq`, `int` and `syscall`, and picks short jumps where they reach. Whole
   programs come out byte for byte the same as GNU `as` + `ld`.
-- **Tests**: 61 feature checks, 17 programs that must be refused with clear messages, GNU `as` comparisons, and a
-  QEMU boot of the example kernel on BIOS, UEFI, a signed image and a tampered one (refused). Wiki kernels
+- **Kernel-sized programs**: `struct` with `impl` methods (by reference, `self`), nested structs, `enum` values,
+  `match` on numbers, ranges, strings and enum values, `print` and `"{x}"` strings with no heap, constant tables
+  (`list<u8>`, `list<string>`), `for x in TABLE`, default and named arguments, inferred return types, `bool`,
+  `??`, `addr(x)`, calls through variables and `import "file.rbis"`. Only functions that are used get compiled.
+- **Interrupts**: one `@interrupt` function receives every interrupt and exception with an `InterruptFrame`; rbis
+  writes the 256 entry stubs, and `interrupts_init()` loads the table. Also `lidt`, `lgdt`, `invlpg`, control
+  registers, `rdmsr`/`wrmsr`, `cpuid`, Limine's memory map (`memmap_count`, `memmap_entry`) and `hhdm_offset()`.
+- **The RBI Kernel** ([RBI-OS-](https://github.com/Edx-X11/RBI-OS-)), RBI OS's kernel written in RBIScript: E_DX Rose
+  console, PIC, 100 Hz timer, UK/US PS/2 keyboard, page allocator and the `rbi>` shell, tested in QEMU by typing
+  into it.
+- **Tests**: 61 feature checks, a kernel-language test, 16 programs that must be refused with clear messages, GNU
+  `as` comparisons of whole programs, and QEMU boots of the example kernel on BIOS, UEFI, a signed image and a
+  tampered one (refused), plus an interrupt kernel that catches a breakpoint and a page fault. Wiki kernels
   (`rbis-bare` blocks) must build.
 - New guide: [Bare Metal and Kernels](https://script.etworks.xyz/bare-metal.html). Example: `examples/os/hello-kernel.rbis`.
 
