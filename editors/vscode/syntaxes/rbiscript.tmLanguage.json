@@ -239,7 +239,7 @@
       "patterns": [
         {
           "name": "keyword.control.rbis",
-          "match": "\\b(if|else|unless|match|for|in|while|loop|break|continue|return|try|catch|finally|throw|defer|using|after|spawn|await|yield|expect|on|send|goto_state)\\b"
+          "match": "\\b(if|else|unless|match|for|in|while|loop|break|continue|return|try|catch|finally|throw|defer|using|after|spawn|await|yield|expect|on|send|goto_state|with)\\b"
         },
         {
           "comment": "rule \"name\" when ... { }",

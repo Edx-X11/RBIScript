@@ -54,6 +54,9 @@ jobs:
       - name: Open a view in a real window and click it (on a virtual screen)
         if: runner.os == 'Linux'
         run: xvfb-run -a sh tests/gui/run.sh target/rbis.jar
+      - name: Check the command-line sandbox (rbis --allow-read=... --allow-run=echo)
+        if: runner.os == 'Linux'
+        run: sh tests/caps/run.sh target/rbis.jar
       - name: Check that nft accepts what net.rules writes
         if: runner.os == 'Linux'
         run: |

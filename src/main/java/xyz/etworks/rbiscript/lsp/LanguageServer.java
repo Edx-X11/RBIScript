@@ -483,6 +483,7 @@ public final class LanguageServer {
                 Map.entry("service", "Code that runs in the background: `service Name(start: :login) { }`. `rbis service install file.rbis` makes it a systemd unit, Windows scheduled task or LaunchAgent."),
                 Map.entry("grain", "One object per id that takes one call at a time: `grain Wallet { }`, then `Wallet.get(\"maddie\")`. With `@persist` its fields are kept between runs."),
                 Map.entry("dialect", "A little language for `#[ ]` blocks (from Rebol): `dialect Lights { on (room: Word) => ... }`, then `Lights #[on kitchen]`. Phrases are words and `(slot: Type)`s; `?` makes a part optional, `...` takes several."),
+                Map.entry("with", "Runs a block with limits: `with caps(read: [p\"~/notes\"], run: [\"git\"]) { ... }`. The block, and the tasks, timers and functions it makes, can touch only what's listed."),
                 Map.entry("select", "A query: `select p.name from p in people where p.age >= 18 order by p.age desc limit 3`. Also `group by key into g`, `having`, `offset` and `select distinct`."),
                 Map.entry("rule", "Runs when its condition turns true: `rule \"low health\" when player.hp < 20 { ... }`. The `rules` module lists them and switches them off and on."),
                 Map.entry("pre", "The value a variable had before its latest change: `pre(x)`, or `pre(x, 0)` when it hasn't changed yet."),

@@ -129,6 +129,7 @@ final class Builtin {
                     java.nio.file.Path p = Fs.path(in, a.get(0));
                     Object h = a.named("height", null);
                     double scale = a.named("scale", 1L) instanceof Number n ? n.doubleValue() : 1.0;
+                    Caps.write(p);
                     try {
                         int[] size = Gfx.snapshot(in.renderView(o), p.toFile(), (int) a.integer(1, "width", 420),
                                 h == null ? null : (int) Types.toLong(h), Gfx.Theme.of(a.named("theme", null)), Math.max(0.5, Math.min(4, scale)));
@@ -842,12 +843,12 @@ final class Builtin {
             }
             case "parent" -> p.getParent() == null ? rp : new RPath(p.getParent());
             case "str", "text_path" -> p.toString();
-            case "exists" -> fn(name, a -> Files.exists(p));
-            case "is_dir" -> fn(name, a -> Files.isDirectory(p));
-            case "is_file" -> fn(name, a -> Files.isRegularFile(p));
+            case "exists" -> fn(name, a -> Disk.exists(p));
+            case "is_dir" -> fn(name, a -> Disk.isDirectory(p));
+            case "is_file" -> fn(name, a -> Disk.isRegularFile(p));
             case "size" -> fn(name, a -> {
                 try {
-                    return new Quantity(Files.size(p), "bytes", true);
+                    return new Quantity(Disk.size(p), "bytes", true);
                 } catch (IOException e) {
                     throw Methods.io(p, e);
                 }
@@ -869,8 +870,8 @@ final class Builtin {
             });
             case "mkdir" -> fn(name, a -> {
                 try {
-                    if (a.flag("parents", true)) Files.createDirectories(p);
-                    else Files.createDirectory(p);
+                    if (a.flag("parents", true)) Disk.createDirectories(p);
+                    else Disk.createDirectory(p);
                 } catch (IOException e) {
                     throw Methods.io(p, e);
                 }
@@ -888,7 +889,7 @@ final class Builtin {
             case "copy_to" -> fn(name, a -> {
                 try {
                     Path dest = Fs.path(in, a.get(0));
-                    Files.copy(p, dest, StandardCopyOption.REPLACE_EXISTING);
+                    Disk.copy(p, dest, StandardCopyOption.REPLACE_EXISTING);
                     return new RPath(dest);
                 } catch (IOException e) {
                     throw Methods.io(p, e);
@@ -897,7 +898,7 @@ final class Builtin {
             case "move_to", "rename" -> fn(name, a -> {
                 try {
                     Path dest = Fs.path(in, a.get(0));
-                    Files.move(p, dest, StandardCopyOption.REPLACE_EXISTING);
+                    Disk.move(p, dest, StandardCopyOption.REPLACE_EXISTING);
                     return new RPath(dest);
                 } catch (IOException e) {
                     throw Methods.io(p, e);
@@ -905,8 +906,8 @@ final class Builtin {
             });
             case "touch" -> fn(name, a -> {
                 try {
-                    if (Files.exists(p)) Files.setLastModifiedTime(p, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis()));
-                    else Files.write(p, new byte[0], StandardOpenOption.CREATE);
+                    if (Disk.exists(p)) Disk.setLastModifiedTime(p, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis()));
+                    else Disk.write(p, new byte[0], StandardOpenOption.CREATE);
                 } catch (IOException e) {
                     throw Methods.io(p, e);
                 }

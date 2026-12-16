@@ -170,7 +170,7 @@ update from `wiki/` automatically.
 ## Roadmap
 
 Done lately: services, fuzzing, views in windows, the `ai` module, `@persist` and grains, `select` queries, `pre(x)`,
-rules and Rebol-style dialects. Next up: capabilities and Nix-style environments. The [roadmap](https://script.etworks.xyz/roadmap.html) lists
+rules, Rebol-style dialects and capabilities (`rbis --sandbox`). Next up: Nix-style environments. The [roadmap](https://script.etworks.xyz/roadmap.html) lists
 everything and what works today.
 
 ## Licence

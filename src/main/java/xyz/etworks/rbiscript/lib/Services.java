@@ -55,7 +55,7 @@ public final class Services {
     public static List<Spec> read(Path file, boolean system) {
         String text;
         try {
-            text = Files.readString(file, StandardCharsets.UTF_8);
+            text = Disk.readString(file, StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw RbisException.of("IOError", "Can't read " + file + ": " + e.getMessage());
         }
@@ -171,12 +171,12 @@ public final class Services {
         String java = ProcessHandle.current().info().command().orElse("java");
         if (windows) { // javaw has no console window
             Path w = Path.of(java).resolveSibling("javaw.exe");
-            if (Files.exists(w)) java = w.toString();
+            if (Disk.exists(w)) java = w.toString();
         }
         String jar = null;
         try {
             Path p = Path.of(Services.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-            if (Files.isRegularFile(p)) jar = p.toString();
+            if (Disk.isRegularFile(p)) jar = p.toString();
         } catch (Exception ignored) {
             // running from classes, not a jar
         }

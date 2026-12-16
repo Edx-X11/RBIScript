@@ -40,16 +40,22 @@ public final class RFunction implements RCallable {
         this.owner = owner;
         this.isStatic = isStatic;
         this.vis = vis;
+        this.caps = Caps.current(); // made inside with caps(...): it keeps those limits wherever it's called from
     }
+
+    /** The capability limits in force where it was made (null: none). */
+    public List<Caps.Set> caps;
 
     public RFunction bind(RObject obj) {
         RFunction f = new RFunction(name, params, ret, body, closure, source, decorators, obj, null, owner, isStatic, vis);
         f.wrapped = wrapped;
+        f.caps = caps;
         return f;
     }
 
     public RFunction bindTable(Object table) {
         RFunction f = new RFunction(name, params, ret, body, closure, source, decorators, null, table, owner, isStatic, vis);
+        f.caps = caps;
         f.wrapped = wrapped;
         return f;
     }

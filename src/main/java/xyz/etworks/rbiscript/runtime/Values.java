@@ -41,6 +41,7 @@ public final class Values {
         if (v instanceof Tuple) return "Tuple";
         if (v instanceof RTable) return "Table";
         if (v instanceof RBlock) return "Block";
+        if (v instanceof Caps.Set) return "Caps";
         if (v instanceof RDialect) return "Dialect";
         if (v instanceof RRange) return "Range";
         if (v instanceof RPath) return "Path";
@@ -85,6 +86,7 @@ public final class Values {
             return j.toString();
         }
         if (v instanceof RBlock b) return b.toString();
+        if (v instanceof Caps.Set c) return "caps(" + c + ")";
         if (v instanceof Tuple t) {
             StringJoiner j = new StringJoiner(", ", "(", t.items().size() == 1 ? ",)" : ")");
             for (Object o : t.items()) j.add(repr(o));

@@ -41,7 +41,7 @@ final class Bindings {
     static Object readSysfs(Interpreter in, Binding b) {
         String text;
         try {
-            text = Files.readString(b.sysfs, StandardCharsets.UTF_8).strip();
+            text = Disk.readString(b.sysfs, StandardCharsets.UTF_8).strip();
         } catch (IOException e) {
             throw Methods.io(b.sysfs, e);
         }
@@ -68,7 +68,7 @@ final class Bindings {
     static void writeSysfs(Binding b, Object value) {
         String text = value instanceof Boolean bool ? (bool ? "1" : "0") : Values.str(value);
         try {
-            Files.writeString(b.sysfs, text, StandardCharsets.UTF_8);
+            Disk.writeString(b.sysfs, text, StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw Methods.io(b.sysfs, e);
         }

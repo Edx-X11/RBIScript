@@ -18,7 +18,7 @@ Statement       = ImportStmt | VarDecl | FnDecl | ClassDecl | StructDecl | EnumD
                 | InterfaceDecl | ImplDecl | TypeAlias | BehaviorDecl | ViewDecl | ScriptDecl
                 | SupervisorDecl | ServiceDecl | RuleDecl | DialectDecl | TestDecl | FuzzDecl | IfStmt | ForStmt | WhileStmt | LoopStmt | TryStmt
                 | ReturnStmt | BreakStmt | ContinueStmt | ThrowStmt | DeferStmt
-                | UnsafeBlock | UsingStmt | ExpectStmt | ShellStmt | ExprStmt ;
+                | UnsafeBlock | UsingStmt | WithStmt | ExpectStmt | ShellStmt | ExprStmt ;
 
 (* Variables: let can't change, var and C#-style "Type name" can. *)
 VarDecl         = { Decorator } [ Visibility ]
@@ -59,6 +59,7 @@ TypeAlias       = "type" IDENT "=" Type ;
 TestDecl        = ( "test" | "bench" ) STRING_LIT Block ;
 FuzzDecl        = "fuzz" STRING_LIT "(" Param { "," Param } ")" Block ;     (* every Param has a type *)
 ServiceDecl     = "service" IDENT [ "(" IDENT ":" Expr { "," IDENT ":" Expr } ")" ] Block ;
+WithStmt        = "with" Expr Block ;                 (* with caps(read: [...], run: [...]) { } *)
 RuleDecl        = "rule" STRING "when" Expr Block ;   (* runs each time the condition turns true *)
 DialectDecl     = "dialect" IDENT "{" { VarDecl | FnDecl | "on" ( "start" | "end" ) PhraseBody | Phrase } "}" ;
 Phrase          = PhrasePart { PhrasePart } PhraseBody ;

@@ -159,7 +159,7 @@ final class RbiLib {
     }
 
     private static Object pack(Interpreter in, Path src, Path out, CallArgs a) {
-        if (!Files.isDirectory(src)) throw RbisException.of("CrateError", "Can't pack " + src + ": it isn't a folder.");
+        if (!Disk.isDirectory(src)) throw RbisException.of("CrateError", "Can't pack " + src + ": it isn't a folder.");
         String kind = a.str(-1, "kind", "generic");
         if (!List.of("generic", "quill-doc", "project-archive", "mc-backup", "rice-pack", "vrc-bundle").contains(kind)) {
             throw RbisException.value("Unknown crate kind '" + kind + "'.");
@@ -168,7 +168,7 @@ final class RbiLib {
         Path target = out.toAbsolutePath();
         List<Path> files = new ArrayList<>();
         try {
-            Files.walkFileTree(src, new SimpleFileVisitor<>() {
+            Disk.walkFileTree(src, new SimpleFileVisitor<>() {
                 @Override
                 public FileVisitResult visitFile(Path f, BasicFileAttributes attrs) {
                     if (attrs.isRegularFile() && !f.toAbsolutePath().equals(target)) files.add(f);
@@ -183,15 +183,15 @@ final class RbiLib {
         String now = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString();
         List<Object> entries = new ArrayList<>();
         try {
-            if (out.getParent() != null) Files.createDirectories(out.getParent());
+            if (out.getParent() != null) Disk.createDirectories(out.getParent());
             // hash first so the manifest can be written second, as the layout requires
             for (Path f : files) {
                 RTable e = new RTable();
                 e.put("path", "files/" + src.relativize(f).toString().replace('\\', '/'));
-                e.put("size", Files.size(f));
+                e.put("size", Disk.size(f));
                 e.put("sha256", Fs.sha256(f));
-                e.put("mtime", Files.getLastModifiedTime(f).toInstant().truncatedTo(ChronoUnit.SECONDS).toString());
-                String mt = Files.probeContentType(f);
+                e.put("mtime", Disk.getLastModifiedTime(f).toInstant().truncatedTo(ChronoUnit.SECONDS).toString());
+                String mt = Disk.probeContentType(f);
                 if (mt != null) e.put("mediaType", mt);
                 entries.add(e);
             }
@@ -210,7 +210,7 @@ final class RbiLib {
             if (a.named("tags", null) instanceof List<?> tags) manifest.put("tags", new ArrayList<>(tags));
             if (a.named("meta", null) instanceof RTable meta) manifest.put("meta", meta);
             manifest.put("entries", entries);
-            try (OutputStream raw = Files.newOutputStream(tmp); ZipOutputStream zip = new ZipOutputStream(raw, StandardCharsets.UTF_8)) {
+            try (OutputStream raw = Disk.newOutputStream(tmp); ZipOutputStream zip = new ZipOutputStream(raw, StandardCharsets.UTF_8)) {
                 byte[] mime = MEDIA_TYPE.getBytes(StandardCharsets.US_ASCII);
                 ZipEntry me = new ZipEntry("mimetype");
                 me.setMethod(ZipEntry.STORED);
@@ -228,25 +228,25 @@ final class RbiLib {
                 zip.closeEntry();
                 for (int i = 0; i < files.size(); i++) {
                     ZipEntry ze = new ZipEntry((String) ((RTable) entries.get(i)).get("path"));
-                    ze.setTime(Math.max(Instant.parse("1980-01-02T00:00:00Z").toEpochMilli(), Files.getLastModifiedTime(files.get(i)).toMillis()));
+                    ze.setTime(Math.max(Instant.parse("1980-01-02T00:00:00Z").toEpochMilli(), Disk.getLastModifiedTime(files.get(i)).toMillis()));
                     zip.putNextEntry(ze);
-                    Files.copy(files.get(i), zip);
+                    Disk.copy(files.get(i), zip);
                     zip.closeEntry();
                 }
             }
             RTable check = verify(tmp);
             if (!Values.truthy(check.get("ok"))) {
-                Files.deleteIfExists(tmp);
+                Disk.deleteIfExists(tmp);
                 throw RbisException.of("CrateError", "The new crate didn't verify: " + check.get("problems"));
             }
             try {
-                Files.move(tmp, out, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                Disk.move(tmp, out, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             } catch (java.nio.file.AtomicMoveNotSupportedException e) {
-                Files.move(tmp, out, StandardCopyOption.REPLACE_EXISTING);
+                Disk.move(tmp, out, StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (IOException e) {
             try {
-                Files.deleteIfExists(tmp);
+                Disk.deleteIfExists(tmp);
             } catch (IOException ignored) {
                 // nothing more to clean up
             }
@@ -261,7 +261,7 @@ final class RbiLib {
         Map<String, String[]> actual = new LinkedHashMap<>(); // path -> {sha256, size}
         Object manifest = null;
         boolean legacy = false;
-        try (InputStream raw = Files.newInputStream(crate)) {
+        try (InputStream raw = Disk.newInputStream(crate)) {
             byte[] head = raw.readNBytes(60);
             String sig = new String(head, StandardCharsets.ISO_8859_1);
             if (sig.length() < 60 || !sig.startsWith("PK\u0003\u0004") || !sig.substring(30).startsWith("mimetype" + MEDIA_TYPE)) {
@@ -273,7 +273,7 @@ final class RbiLib {
         }
         long total = 0;
         int count = 0;
-        try (ZipInputStream zip = new ZipInputStream(Files.newInputStream(crate), StandardCharsets.UTF_8)) {
+        try (ZipInputStream zip = new ZipInputStream(Disk.newInputStream(crate), StandardCharsets.UTF_8)) {
             ZipEntry e;
             while ((e = zip.getNextEntry()) != null) {
                 if (++count > MAX_ENTRIES) throw RbisException.of("CrateError", "Too many entries (over " + MAX_ENTRIES + ").");
@@ -374,14 +374,14 @@ final class RbiLib {
         }
         Path root = dest.toAbsolutePath().normalize();
         int written = 0;
-        try (ZipInputStream zip = new ZipInputStream(Files.newInputStream(crate), StandardCharsets.UTF_8)) {
+        try (ZipInputStream zip = new ZipInputStream(Disk.newInputStream(crate), StandardCharsets.UTF_8)) {
             ZipEntry e;
             while ((e = zip.getNextEntry()) != null) {
                 if (e.isDirectory() || !e.getName().startsWith("files/") || !safePath(e.getName())) continue;
                 Path out = root.resolve(e.getName().substring(6)).normalize();
                 if (!out.startsWith(root)) continue;
-                Files.createDirectories(out.getParent());
-                Files.copy(zip, out, StandardCopyOption.REPLACE_EXISTING);
+                Disk.createDirectories(out.getParent());
+                Disk.copy(zip, out, StandardCopyOption.REPLACE_EXISTING);
                 written++;
             }
         } catch (IOException ex) {
@@ -423,6 +423,7 @@ final class RbiLib {
     }
 
     private static String fetch(String url) {
+        Caps.net(URI.create(url));
         return Gil.blocking(() -> {
             try {
                 HttpResponse<String> res = Modules.client().send(HttpRequest.newBuilder(URI.create(url))
@@ -629,7 +630,7 @@ final class RbiLib {
         t.put("host", host);
         String os = System.getProperty("os.name") + " " + System.getProperty("os.version");
         try {
-            for (String l : Files.readAllLines(Path.of("/etc/os-release"))) {
+            for (String l : Disk.readAllLines(Path.of("/etc/os-release"))) {
                 if (l.startsWith("PRETTY_NAME=")) os = l.substring(12).replace("\"", "");
             }
         } catch (IOException ignored) {

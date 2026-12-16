@@ -44,7 +44,7 @@ final class SysLib {
                 .fn("has", a -> Shell.which(a.str(0)) != null)
                 .fn("cd", a -> {
                     Path p = Fs.path(in, a.get(0));
-                    if (!Files.isDirectory(p)) throw RbisException.of("FileNotFound", "No such folder: " + p);
+                    if (!Disk.isDirectory(p)) throw RbisException.of("FileNotFound", "No such folder: " + p);
                     in.cwd = p;
                     return new RPath(p);
                 })
@@ -239,7 +239,7 @@ final class SysLib {
                 .fn("cpu_temp", a -> cpuTemp())
                 .fn("is_laptop", a -> {
                     if (Shell.WINDOWS) return false;
-                    try (var s = Files.list(Path.of("/sys/class/power_supply"))) {
+                    try (var s = Disk.list(Path.of("/sys/class/power_supply"))) {
                         return s.anyMatch(p -> p.getFileName().toString().startsWith("BAT"));
                     } catch (IOException e) {
                         return false;
@@ -250,7 +250,7 @@ final class SysLib {
                 .fn("is_vm", a -> {
                     if (Shell.WINDOWS) return false;
                     try {
-                        String v = Files.readString(Path.of("/sys/class/dmi/id/sys_vendor")).toLowerCase(Locale.ROOT);
+                        String v = Disk.readString(Path.of("/sys/class/dmi/id/sys_vendor")).toLowerCase(Locale.ROOT);
                         return v.contains("qemu") || v.contains("vmware") || v.contains("virtualbox") || v.contains("innotek") || v.contains("microsoft");
                     } catch (IOException e) {
                         return false;
@@ -298,7 +298,7 @@ final class SysLib {
         String model = null;
         if (!Shell.WINDOWS) {
             try {
-                for (String l : Files.readAllLines(Path.of("/proc/cpuinfo"))) {
+                for (String l : Disk.readAllLines(Path.of("/proc/cpuinfo"))) {
                     if (l.startsWith("model name")) {
                         model = l.substring(l.indexOf(':') + 1).strip();
                         break;
@@ -321,13 +321,13 @@ final class SysLib {
         RTable t = new RTable();
         String server = "none";
         if (Shell.WINDOWS) server = "windows";
-        else if (Shell.which("pw-cli") != null || Files.exists(Path.of("/usr/bin/pipewire"))) server = "pipewire";
+        else if (Shell.which("pw-cli") != null || Disk.exists(Path.of("/usr/bin/pipewire"))) server = "pipewire";
         else if (Shell.which("pactl") != null) server = "pulseaudio";
-        else if (Files.exists(Path.of("/proc/asound"))) server = "alsa";
+        else if (Disk.exists(Path.of("/proc/asound"))) server = "alsa";
         t.put("server", server);
         List<Object> cards = new ArrayList<>();
         try {
-            for (String l : Files.readAllLines(Path.of("/proc/asound/cards"))) {
+            for (String l : Disk.readAllLines(Path.of("/proc/asound/cards"))) {
                 if (l.contains("]:")) cards.add(l.substring(l.indexOf("]:") + 2).strip());
             }
         } catch (IOException ignored) {
@@ -359,13 +359,13 @@ final class SysLib {
 
     static Object cpuTemp() {
         Path zones = Path.of("/sys/class/thermal");
-        if (!Files.isDirectory(zones)) return null;
-        try (var s = Files.list(zones)) {
+        if (!Disk.isDirectory(zones)) return null;
+        try (var s = Disk.list(zones)) {
             for (Path z : s.sorted().toList()) {
                 try {
-                    String type = Files.readString(z.resolve("type")).strip().toLowerCase(Locale.ROOT);
+                    String type = Disk.readString(z.resolve("type")).strip().toLowerCase(Locale.ROOT);
                     if (type.contains("x86_pkg") || type.contains("cpu") || type.contains("k10temp") || type.contains("acpitz")) {
-                        long milli = Long.parseLong(Files.readString(z.resolve("temp")).strip());
+                        long milli = Long.parseLong(Disk.readString(z.resolve("temp")).strip());
                         return new Quantity(milli / 1000.0, "celsius", false);
                     }
                 } catch (IOException | NumberFormatException ignored) {
@@ -387,7 +387,7 @@ final class SysLib {
 
     static long uptimeSeconds() {
         try {
-            String s = Files.readString(Path.of("/proc/uptime")).split("\\s+")[0];
+            String s = Disk.readString(Path.of("/proc/uptime")).split("\\s+")[0];
             return (long) Double.parseDouble(s);
         } catch (IOException | RuntimeException e) {
             return ManagementFactory.getRuntimeMXBean().getUptime() / 1000;
@@ -423,7 +423,7 @@ final class SysLib {
 
     private static long rssKb(long pid) {
         try {
-            for (String l : Files.readAllLines(Path.of("/proc/" + pid + "/status"))) {
+            for (String l : Disk.readAllLines(Path.of("/proc/" + pid + "/status"))) {
                 if (l.startsWith("VmRSS:")) return Long.parseLong(l.replaceAll("[^0-9]", ""));
             }
         } catch (IOException | RuntimeException ignored) {
