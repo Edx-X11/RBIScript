@@ -29,6 +29,7 @@ public final class Main {
               rbis -e "CODE"             run a line of code
               rbis - [ARGS...]           run a script read from stdin
               rbis lsp                   the language server editors talk to (completion, errors, hover)
+              rbis service ...           install a script's service blocks as real services (rbis service help)
               rbis check FILE...         check files for mistakes without running them
               rbis test [PATH...]        run tests: test blocks, @test functions and .out/.err files
               rbis ast FILE              show how a file is read (for debugging the language)
@@ -77,15 +78,30 @@ public final class Main {
         boolean color = colourByDefault();
         List<String> rest = new ArrayList<>();
         boolean dryRun = false;
+        String service = null, log = null;
         for (int i = 0; i < args.size(); i++) {
             String a = args.get(i);
             if (rest.isEmpty() && (a.equals("--no-color") || a.equals("--no-colour"))) color = false;
             else if (rest.isEmpty() && a.equals("--color")) color = true;
             else if (rest.isEmpty() && a.equals("--dry-run")) dryRun = true;
+            else if (rest.isEmpty() && a.equals("--service") && i + 1 < args.size()) service = args.get(++i);
+            else if (rest.isEmpty() && a.equals("--log") && i + 1 < args.size()) log = args.get(++i);
             else rest.add(a);
         }
         PrintStream out = new TerminalStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), outputCharset("stdout.encoding"));
         PrintStream err = new TerminalStream(new java.io.FileOutputStream(java.io.FileDescriptor.err), outputCharset("stderr.encoding"));
+        if (log != null) { // a service on Windows or macOS: everything it prints goes to its log file
+            try {
+                Path lp = Path.of(log);
+                if (lp.getParent() != null) Files.createDirectories(lp.getParent());
+                out = new PrintStream(new java.io.FileOutputStream(lp.toFile(), true), true, StandardCharsets.UTF_8);
+                err = out;
+                color = false;
+                out.println("── " + java.time.LocalDateTime.now().withNano(0) + "  started " + String.join(" ", rest));
+            } catch (IOException e) {
+                err.println("rbis: can't open the log " + log + ": " + e.getMessage());
+            }
+        }
         System.setOut(out);   // anything else that prints (Java's own messages) uses the same encoding
         System.setErr(err);
         // No arguments: the prompt. (Not System.console(): it's null in Git Bash, mintty and some IDE terminals.)
@@ -110,6 +126,9 @@ public final class Main {
             }
             case "lsp" -> { // the language server, for editors (stdout carries the protocol, so nothing else may print)
                 return new xyz.etworks.rbiscript.lsp.LanguageServer(System.in, new java.io.FileOutputStream(java.io.FileDescriptor.out)).run();
+            }
+            case "service", "services" -> {
+                return new xyz.etworks.rbiscript.lib.ServiceCli(out, err, color).run(rest.subList(1, rest.size()));
             }
             case "check" -> {
                 return check(rest.subList(1, rest.size()), out, err, color);
@@ -155,7 +174,13 @@ public final class Main {
         Interpreter in = new Interpreter(out, err, color);
         if (dryRun) in.envOverrides.put("RBIS_DRY_RUN", "1");
         in.scriptArgs.addAll(rest.subList(1, rest.size()));
-        return execute(in, new Source(file.getFileName().toString(), file.toAbsolutePath(), text));
+        in.serviceName = service;
+        int code = execute(in, new Source(file.getFileName().toString(), file.toAbsolutePath(), text));
+        if (service != null && !in.serviceRan && code == 0) {
+            err.println("rbis: " + file + " has no service called " + service + ".");
+            return 1;
+        }
+        return code;
     }
 
     /** Runs a program and turns what happens into an exit code (0 ok, 1 error, or exit(n)). */

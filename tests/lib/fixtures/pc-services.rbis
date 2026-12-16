@@ -1,0 +1,16 @@
+// Services for the service tests (never run directly by the tests).
+service BatteryGuard(description: "Power saving when the cable comes out", restart: :always, after: :network) {
+    print("watching")
+}
+
+service NightlyBackup(start: at("2:30"), env: {BACKUP_TO: "/mnt/backup"}) {
+    print("backing up")
+}
+
+service HourlyCheck(start: every(1.hour), restart: :never, args: ["--quiet"]) {
+    print("checking")
+}
+
+service HeadsetHelper(start: usb(vendor: "28DE", product: 0x2000)) {
+    print("headset")
+}

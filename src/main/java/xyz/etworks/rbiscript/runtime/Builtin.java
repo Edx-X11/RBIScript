@@ -317,9 +317,9 @@ final class Builtin {
     // ============================================================================================== numbers
 
     private static Object number(Interpreter in, Object n, String name) {
-        Double unitFactor = Quantity.TIME.get(name);
-        if (unitFactor != null || name.equals("seconds")) {
-            String unit = name.equals("seconds") ? "sec" : name;
+        String alias = Quantity.ALIASES.get(name);
+        if (Quantity.TIME.containsKey(name) || alias != null) {
+            String unit = alias != null ? alias : name;
             return n instanceof Long l ? new Quantity(l, unit, true) : new Quantity(Values.toDouble(n), unit, false);
         }
         return switch (name) {

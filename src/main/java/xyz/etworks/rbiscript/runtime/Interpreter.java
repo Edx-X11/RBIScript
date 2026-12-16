@@ -55,6 +55,12 @@ public final class Interpreter {
     private final AtomicInteger pendingTimers = new AtomicInteger();
     /** Things that keep a program running after its last line: supervisors and scripts listening for system events. */
     public final AtomicInteger keepAlive = new AtomicInteger();
+    /** Set by {@code rbis --service Name}: only that service's code runs. */
+    public String serviceName;
+    /** The service whose code is running now (sys.service), or null. */
+    public volatile String runningService;
+    /** Whether a service block ran (so --service with a wrong name can say so). */
+    public boolean serviceRan;
     public final Events events = new Events(this);
     private ScheduledExecutorService scheduler;
     public Source mainSource;
@@ -348,6 +354,19 @@ public final class Interpreter {
             }
             case Expect x -> {
                 return Expecter.run(this, x, env);
+            }
+            case Service sv -> {
+                // as a service (rbis --service Name file.rbis), only that service's code runs; run directly, each
+                // service runs where it's written, so it can be tried in the foreground
+                if (serviceName != null && !serviceName.equals(sv.name())) return null;
+                String before = runningService;
+                runningService = sv.name();
+                serviceRan = true;
+                try {
+                    return execStatements(sv.body().stmts(), new Env(env));
+                } finally {
+                    runningService = before;
+                }
             }
             case Supervisor sv -> {
                 RTable handle = Supervisors.start(this, sv, env);

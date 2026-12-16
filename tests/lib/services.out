@@ -1,0 +1,104 @@
+BatteryGuard rbis-battery-guard :login :always -
+NightlyBackup rbis-nightly-backup :at :on_failure 02:30
+HourlyCheck rbis-hourly-check :every :never 3600 sec
+HeadsetHelper rbis-headset-helper :usb :on_failure 28de:2000
+== /etc/udev/rules.d/90-rbis-headset-helper.rules
+# Made by rbis service install from /home/maddie/pc.rbis
+# Starts rbis-headset-helper.service when the USB device 28de:2000 is plugged in.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="28de", ATTR{idProduct}=="2000", TAG+="systemd", ENV{SYSTEMD_USER_WANTS}+="rbis-headset-helper.service"
+
+== /home/maddie/.config/systemd/user/rbis-battery-guard.service
+# Made by rbis service install from /home/maddie/pc.rbis
+# Remove it with: rbis service remove /home/maddie/pc.rbis
+
+[Unit]
+Description=Power saving when the cable comes out
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=rbis --service BatteryGuard /home/maddie/pc.rbis
+WorkingDirectory=/home/maddie
+Environment=NO_COLOR=1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+
+== /home/maddie/.config/systemd/user/rbis-headset-helper.service
+# Made by rbis service install from /home/maddie/pc.rbis
+# Remove it with: rbis service remove /home/maddie/pc.rbis
+
+[Unit]
+Description=RBIScript service HeadsetHelper
+
+[Service]
+Type=simple
+ExecStart=rbis --service HeadsetHelper /home/maddie/pc.rbis
+WorkingDirectory=/home/maddie
+Environment=NO_COLOR=1
+Restart=on-failure
+RestartSec=5
+
+== /home/maddie/.config/systemd/user/rbis-hourly-check.service
+# Made by rbis service install from /home/maddie/pc.rbis
+# Remove it with: rbis service remove /home/maddie/pc.rbis
+
+[Unit]
+Description=RBIScript service HourlyCheck
+
+[Service]
+Type=oneshot
+ExecStart=rbis --service HourlyCheck /home/maddie/pc.rbis --quiet
+WorkingDirectory=/home/maddie
+Environment=NO_COLOR=1
+
+== /home/maddie/.config/systemd/user/rbis-hourly-check.timer
+# Made by rbis service install from /home/maddie/pc.rbis
+
+[Unit]
+Description=RBIScript service HourlyCheck (timer)
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+
+== /home/maddie/.config/systemd/user/rbis-nightly-backup.service
+# Made by rbis service install from /home/maddie/pc.rbis
+# Remove it with: rbis service remove /home/maddie/pc.rbis
+
+[Unit]
+Description=RBIScript service NightlyBackup
+
+[Service]
+Type=oneshot
+ExecStart=rbis --service NightlyBackup /home/maddie/pc.rbis
+WorkingDirectory=/home/maddie
+Environment=NO_COLOR=1
+Environment=BACKUP_TO=/mnt/backup
+
+== /home/maddie/.config/systemd/user/rbis-nightly-backup.timer
+# Made by rbis service install from /home/maddie/pc.rbis
+
+[Unit]
+Description=RBIScript service NightlyBackup (timer)
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+
+On Windows a service can't start when a USB device is plugged in.
+true true true true
+true
+true
+["/Users/maddie/Library/LaunchAgents/xyz.etworks.rbis.battery-guard.plist", "/Users/maddie/Library/LaunchAgents/xyz.etworks.rbis.hourly-check.plist", "/Users/maddie/Library/LaunchAgents/xyz.etworks.rbis.nightly-backup.plist"]
+true

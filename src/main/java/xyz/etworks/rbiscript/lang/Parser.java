@@ -100,6 +100,9 @@ public final class Parser {
                 case "supervisor" -> {
                     if (peek(1).kind() == Kind.IDENT) return supervisorDecl();
                 }
+                case "service" -> {
+                    if (peek(1).kind() == Kind.IDENT && (peek(2).isOp("(") || peek(2).isOp("{"))) return serviceDecl();
+                }
                 case "interface" -> {
                     if (peek(1).kind() == Kind.IDENT) return interfaceDecl();
                 }
@@ -770,6 +773,20 @@ public final class Parser {
             throw err(peek(), "try needs a catch or a finally.", "try { ... } catch (e) { print(e.message) }");
         }
         return new Try(pos(k), body, catches, fin);
+    }
+
+    private Node serviceDecl() {
+        Token k = next();
+        String name = ident("the service's name");
+        List<Arg> args = peek().isOp("(") ? callArgs() : List.of();
+        for (Arg a : args) {
+            if (a.name() == null) {
+                throw err(k, "A service's settings are named, like service " + name + "(start: :login, restart: :on_failure).",
+                        "Settings: description, start, restart, after, env, args.");
+            }
+        }
+        skipNewlines();
+        return new Service(pos(k), name, args, block());
     }
 
     private Node supervisorDecl() {
