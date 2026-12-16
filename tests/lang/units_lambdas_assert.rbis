@@ -1,0 +1,21 @@
+// Data size units, lambdas that return tables, and the assert statement.
+print(12.5.gb + 400.mb, 1.gib.to(:mib), 1.gb > 900.mb, 2.gb / 500.mb, 1500.mb.gb, 3.tb.to("gb"))
+print(1.5.min.to(:sec), 1.kib == 1024.b, 1.kb == 1000.b)
+try { print(5.sec + 1.gb) } catch (TypeError e) { print(e.message) }
+
+print([1, 2].map(x => {n: x, sq: x * x}))
+let pair = (a, b) => {sum: a + b, "product": a * b}
+print(pair(3, 4))
+print(match 2 { 2 => {two: true}, _ => {} })
+let block = x => { let y = x * 2; y + 1 }
+print(block(4))
+
+assert 1 + 1 == 2
+assert [1, 2].len() == 2, "lists count"
+assert(true)
+assert(1 < 2, "brackets still work")
+try { assert 2 + 2 == 5 } catch (AssertError e) { print(e.message) }
+try { assert "abc".upper() == "ABD", "shouting" } catch (AssertError e) { print(e.message) }
+try { assert false } catch (AssertError e) { print(e.message) }
+let assert_count = 1          // assert is still a fine start for a name
+print(assert_count)

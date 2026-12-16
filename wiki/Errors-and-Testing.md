@@ -68,7 +68,7 @@ The block's last expression is the result.
 
 `defer` runs code when the function ends, however it ends (last defer first):
 
-```rbis
+```rbis-fragment
 fn write_vga() {
     let lock = VGA_MUTEX.lock()
     defer lock.unlock()
@@ -90,9 +90,9 @@ fn write_vga() {
 fn is_valid_bpm(int bpm) => bpm >= 25 and bpm <= 240
 
 test "BPM range validation" {
-    assert(is_valid_bpm(72))
-    assert(!is_valid_bpm(-5))
-    assert_eq(is_valid_bpm(300), false)
+    assert is_valid_bpm(72)
+    assert !is_valid_bpm(-5)
+    assert is_valid_bpm(300) == false, "300 is too fast"
 }
 
 @test
@@ -100,6 +100,10 @@ fn parsing_fails_cleanly() {
     let e = assert_throws(() => int("12a"))
     assert_eq(e.kind, "ValueError")
 }
+
+// a failed assert shows the code and, for a comparison, both sides:
+//   AssertError: assert is_valid_bpm(300) == false (left side: true, right side: false)
+// assert(cond, "message"), assert_eq(a, b) and assert_throws(f) work too
 
 bench "string building" {
     "rose".repeat(1000).upper()

@@ -358,7 +358,7 @@ final class Builtin {
 
     private static Object number(Interpreter in, Object n, String name) {
         String alias = Quantity.ALIASES.get(name);
-        if (Quantity.TIME.containsKey(name) || alias != null) {
+        if (Quantity.TIME.containsKey(name) || Quantity.DATA.containsKey(name) || alias != null) {
             String unit = alias != null ? alias : name;
             return n instanceof Long l ? new Quantity(l, unit, true) : new Quantity(Values.toDouble(n), unit, false);
         }
@@ -411,11 +411,11 @@ final class Builtin {
     }
 
     private static Object quantity(Interpreter in, Quantity q, String name) {
-        if (Quantity.TIME.containsKey(name) && q.isTime()) return q.to(name);
+        if (Quantity.family(name) != null && Quantity.family(name) == Quantity.family(q.unit())) return q.to(name);
         return switch (name) {
             case "value", "number" -> q.number();
             case "unit" -> q.unit();
-            case "to" -> fn("to", a -> q.to(Values.str(a.get(0))));
+            case "to" -> fn("to", a -> q.to(a.get(0) instanceof Sym s ? s.name : Values.str(a.get(0)))); // .to(:sec) or .to("sec")
             case "ms_total", "millis" -> q.millis();
             case "seconds_total", "secs" -> q.seconds();
             case "abs" -> fn("abs", a -> new Quantity(Math.abs(q.value()), q.unit(), q.whole()));

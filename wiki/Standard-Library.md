@@ -76,7 +76,7 @@ A response has `.status`, `.ok`, `.body`, `.headers`, `.url` and `.json()`. Netw
 
 ## term
 
-```rbis
+```rbis-fragment
 if term.confirm("Install the NVIDIA driver?") { ... }      // [Y/n]; RBIS_YES=1 answers yes
 let de = term.choose("Desktop?", ["KDE Plasma", "GNOME", "Hyprland"])
 let token = term.password("GitHub token: ")                 // not echoed

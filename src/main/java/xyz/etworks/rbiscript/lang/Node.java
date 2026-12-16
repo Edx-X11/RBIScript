@@ -153,6 +153,10 @@ public sealed interface Node {
     record BitField(String name, int width) {
     }
 
+    /** {@code assert x == 3} (or {@code assert(x, "message")}): on failure it shows the code and, for a comparison, both sides. */
+    record Assert(Pos pos, Node cond, Node message, String source) implements Node {
+    }
+
     /** A bare word inside a quoted block. */
     record WordLit(Pos pos, String name) implements Node {
     }

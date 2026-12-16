@@ -3,6 +3,21 @@
 Releases are numbered `<series>.<build>`; the series is `revision` in `pom.xml`. Every release is on the
 [releases page](https://github.com/Edx-X11/RBIScript/releases).
 
+## 0.11
+
+- **Documentation, much more of it.** New wiki pages (and site pages): a 13-chapter **Tutorial** that builds a
+  complete tool, a **Cookbook** of 30+ recipes, **Coming from other languages** (Python, Bash, C#, Java,
+  JavaScript), a **CLI reference** and **FAQ and troubleshooting**; Getting Started rewritten (every install route,
+  the prompt, editor setups for VS Code, Neovim, Helix and Emacs, updating, building from source).
+- **The site**: search across every page and example (press `/`), a docs hub, an examples gallery generated from
+  `examples/`, grouped navigation, previous/next links and "suggest a change" links.
+- **Every code block in the wiki is checked** with `rbis check` in CI (`tests/docs/check_docs.py`).
+- **`assert` is a statement**: `assert total == 3` or `assert ok, "why"`; a failure shows the code and both sides of a
+  comparison. `assert(...)` still works.
+- **Data size units**: `kb mb gb tb` (1000s) and `kib mib gib tib` (1024s) convert like time units:
+  `12.5.gb + 400.mb`, `1.gib.to(:mib)`. `.to(:unit)` takes a symbol as well as a string.
+- **`x => {name: x}` returns a table** (in lambdas and `match` arms), instead of being read as a block.
+
 ## 0.10
 
 - **C functions**: `extern "c" fn strlen(s: string): u64`, called inside `unsafe`. Any library (`"m"`,
