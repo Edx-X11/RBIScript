@@ -30,6 +30,10 @@ public final class Main {
               rbis - [ARGS...]           run a script read from stdin
               rbis lsp                   the language server editors talk to (completion, errors, hover)
               rbis service ...           install a script's service blocks as real services (rbis service help)
+              rbis new NAME [-t KIND]    start a project: tool (default), service, app or setup
+              rbis watch FILE [ARGS...]  run a script, and again every time you save
+              rbis explain WORD          what an error, keyword or module means (rbis explain ShellError)
+              rbis doctor                check that Java, PATH, packages and the rest are set up
               rbis check FILE...         check files for mistakes without running them
               rbis test [PATH...]        run tests: test blocks, @test functions and .out/.err files
               rbis ast FILE              show how a file is read (for debugging the language)
@@ -164,6 +168,18 @@ public final class Main {
             }
             case "ast" -> {
                 return ast(rest.subList(1, rest.size()), out, err, color);
+            }
+            case "new" -> {
+                return Tools.newProject(rest.subList(1, rest.size()), out, err, color);
+            }
+            case "watch" -> {
+                return Tools.watch(rest.subList(1, rest.size()), out, err, color);
+            }
+            case "explain" -> {
+                return Tools.explain(rest.subList(1, rest.size()), out, err, color);
+            }
+            case "doctor" -> {
+                return Tools.doctor(out, err, color);
             }
             case "-e", "eval" -> {
                 if (rest.size() < 2) {

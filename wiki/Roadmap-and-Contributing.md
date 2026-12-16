@@ -18,6 +18,10 @@
 - Capabilities: `rbis --sandbox`, `--allow-read/write/run/net/env`, `with caps(...) { }` and capability values
   (`cap.read(...)`, `cap<Read, "/var/health">`)
 - Nix-style `with env(packages: [...]) { }` and Roc-style `platform`s and `app`s
+- `asm!` (x86-64 assembly, checked against GNU as, run on Linux) and eBPF kernel hooks (`@kernel_hook`,
+  `@kernel_count`, through bpftrace)
+- Helpers: `rbis new` (project templates), `rbis watch`, `rbis explain`, `rbis doctor`, and `:doc`/`:time` in the
+  prompt
 - Native code: `extern "c" fn` C calls, real memory in `unsafe` (`mem.alloc`, `*p`, `p[i]`, pointer arithmetic) and
   `layout`s with bit fields, all bounds-checked
 - Rebol-style `dialect`s and `#[ ]` blocks, with `net.rules` (nftables and ufw) and `ui.render` built in
@@ -31,10 +35,14 @@
 
 ## Planned
 
-Everything from E_DX's ideas list is in except what needs RBIScript compiled to machine code: `asm!`, eBPF
-`@kernel_hook`s, reading C headers with `#include` (declare functions with `extern` instead), and layouts at fixed
-hardware addresses (a program on an operating system can't reach those). `asm!` and `@kernel_hook` already parse,
-so code can be written and checked now.
+Everything from E_DX's ideas list is in. What's left is what a program running on an operating system can't do
+by its nature: running at fixed hardware addresses (a bootloader or kernel written in RBIScript would need it compiled
+to machine code), and reading C headers with `#include` (declare the functions you need with `extern` instead).
+
+**Ideas for later**
+- `rbis fmt`, a formatter
+- More of x86-64 for `asm!` (memory operands, checked), and ARM64 for Apple Silicon and Raspberry Pi
+- Packages: sharing RBIScript modules with checksums
 
 ## Contributing
 

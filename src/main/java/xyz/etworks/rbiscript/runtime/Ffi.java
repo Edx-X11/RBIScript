@@ -404,6 +404,80 @@ public final class Ffi {
         });
     }
 
+    // ---------------------------------------------------------------------------------------------- machine code
+
+    private static final Map<String, MethodHandle> MACHINE = new ConcurrentHashMap<>();
+
+    /** Can asm! run code here? Linux on x86-64, where rbis can map executable memory and knows the calling convention. */
+    public static String machineCodeProblem() {
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        String arch = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
+        if (!arch.equals("amd64") && !arch.equals("x86_64")) return "asm! runs x86-64 code, and this computer is " + arch + ".";
+        if (!os.contains("linux")) return "asm! runs code on Linux for now (this is " + System.getProperty("os.name") + ").";
+        return null;
+    }
+
+    private static MethodHandle downcall(Object symbol, Object ret, Object... args) {
+        Class<?> ml = c("MemoryLayout");
+        Object arr = Array.newInstance(ml, args.length);
+        for (int i = 0; i < args.length; i++) Array.set(arr, i, args[i]);
+        Object fd = ret == null ? call(c("FunctionDescriptor"), "ofVoid", arr) : call(c("FunctionDescriptor"), "of", ret, arr);
+        return (MethodHandle) call(linker(), "downcallHandle", symbol, fd, Array.newInstance(c("Linker$Option"), 0));
+    }
+
+    private static Object libc(String name) {
+        Optional<?> sym = (Optional<?>) call(lookup("c"), "find", name);
+        if (sym.isEmpty()) throw RbisException.of("NativeError", "The C library has no " + name + "().");
+        return sym.get();
+    }
+
+    /**
+     * Machine code as a function of six whole numbers returning one: mapped writable, filled, then switched to
+     * executable (never both at once), and called like any C function. The same code is only mapped once.
+     */
+    static MethodHandle machineCode(byte[] code) {
+        String key = java.util.HexFormat.of().formatHex(code);
+        MethodHandle cached = MACHINE.get(key);
+        if (cached != null) return cached;
+        String problem = machineCodeProblem();
+        if (problem != null) throw RbisException.of("UnsupportedError", problem + " asm.bytes(...) still shows the machine code.");
+        Object L = field("ValueLayout", "JAVA_LONG"), I = field("ValueLayout", "JAVA_INT"), A = field("ValueLayout", "ADDRESS");
+        long size = (code.length + 4095) / 4096 * 4096;
+        try {
+            MethodHandle mmap = downcall(libc("mmap"), A, A, L, I, I, I, L);
+            MethodHandle mprotect = downcall(libc("mprotect"), I, A, L, I);
+            Object nul = field("MemorySegment", "NULL");
+            Object mem = mmap.invokeWithArguments(nul, size, 3 /* read, write */, 0x22 /* private, anonymous */, -1, 0L);
+            long addr = (Long) call(mem, "address");
+            if (addr == -1L || addr == 0L) throw RbisException.of("NativeError", "The system wouldn't give rbis memory for the code.");
+            Object seg = call(mem, "reinterpret", size);
+            Object b = field("ValueLayout", "JAVA_BYTE");
+            for (int i = 0; i < code.length; i++) call(seg, "set", b, (long) i, code[i]);
+            int rc = (Integer) mprotect.invokeWithArguments(mem, size, 5 /* read, execute */);
+            if (rc != 0) {
+                throw RbisException.of("NativeError", "The system wouldn't let rbis run the code (mprotect failed).").error
+                        .hint("Some hardened systems forbid making memory executable; asm.bytes(...) still shows the machine code.").raise();
+            }
+            MethodHandle fn = downcall(call(c("MemorySegment"), "ofAddress", addr), L, L, L, L, L, L, L);
+            MACHINE.put(key, fn);
+            return fn;
+        } catch (RbisException e) {
+            throw e;
+        } catch (Throwable t) {
+            throw RbisException.of("NativeError", "Couldn't set the code up to run: " + t);
+        }
+    }
+
+    static long runMachineCode(MethodHandle fn, long[] args) {
+        Object[] six = new Object[6];
+        for (int i = 0; i < 6; i++) six[i] = i < args.length ? args[i] : 0L;
+        try {
+            return (Long) fn.invokeWithArguments(six);
+        } catch (Throwable t) {
+            throw RbisException.of("NativeError", "The code failed: " + t);
+        }
+    }
+
     static long sizeOf(String type) {
         CType t = type(type);
         return t == null ? 1 : t.size();

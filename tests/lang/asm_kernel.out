@@ -1,0 +1,28 @@
+48 89 f8 48 01 f0 c3
+31 c0 48 01 f8 48 ff cf 0f 85 f4 ff ff ff c3
+true
+53 e8 02 00 00 00 5b c3 0f a2 c3
+asm! line 1 (hlt): hlt is privileged: only the operating system's kernel may do it.
+asm! line 1 (mov rax, [rdi]): memory operands ([...]) aren't available.
+asm! line 1 (push rax): push and pop aren't available: asm! looks after the stack itself.
+asm! line 1 (idiv rcx): idiv isn't available: dividing by zero would stop the whole program.
+asm! line 1 (mov rsp, rax): rsp belongs to the stack, which asm! looks after.
+asm! line 1 (frobnicate rax): rbis's assembler doesn't know frobnicate.
+asm! line 1 (jmp nowhere): there's no label called nowhere.
+asm! line 1 (mov rax, ebx): both registers must be the same size (rax and rbx, or eax and ebx).
+asm! line 1 (int 0x80): system calls from asm! aren't allowed: they'd go around every check rbis makes.
+asm! line 1 (mov cr3, rax): moving to or from a control register is privileged: only the operating system's kernel may do it.
+asm! line 1 (shl rax, 70): a shift count is 0 to 63.
+asm! line 1 (add rax, 0x1_0000_0000): 0x1_0000_0000 doesn't fit in 32 bits here.
+asm! happens inside unsafe { }.
+limited: true
+["rdi", "rsi", "rdx", "rcx", "r8", "r9"]
+// made by RBIScript for its kernel hooks
+tracepoint:syscalls:sys_enter_openat /comm == "steam"/ { printf("RBIS\t0\t%s\t%d\t%d\t%s\t%ld\n", comm, pid, uid, str(args.filename), args.flags); }
+tracepoint:raw_syscalls:sys_enter { @c1[comm] = count(); }
+interval:s:10 { print(@c1); clear(@c1); }
+kprobe:do_unlinkat /(uid != 0)/ { printf("RBIS\t2\t%s\t%d\t%d\n", comm, pid, uid); }
+
+["opened :hook tracepoint:syscalls:sys_enter_openat", "busiest :count tracepoint:raw_syscalls:sys_enter", "deleted :hook kprobe:do_unlinkat"]
+'not a probe' doesn't look like a probe (kind:where, like kprobe:do_sys_open).
+@kernel_hook knows fields, filter, comm, pid, not colour.

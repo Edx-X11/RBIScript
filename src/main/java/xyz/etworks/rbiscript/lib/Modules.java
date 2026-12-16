@@ -80,6 +80,8 @@ public final class Modules {
         std.put("ui", ui(in));
         std.put("cap", Cap.module(in));
         std.put("mem", Ffi.module(in));
+        std.put("asm", Asm.module(in));
+        std.put("kernel", Kernel.module(in));
         std.put("ai", Ai.module(in)); // off until a script turns it on (see Ai)
 
         Env g = in.globals;

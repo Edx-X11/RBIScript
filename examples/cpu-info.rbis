@@ -1,0 +1,30 @@
+#!/usr/bin/env rbis
+// Ask the CPU about itself with x86-64 assembly: its maker (cpuid), its features and its cycle counter (rdtsc).
+//   rbis cpu-info.rbis        (Linux on x86-64; elsewhere it shows the machine code instead)
+import rbi.rose
+
+// cpuid fills ebx, edx and ecx with the maker's name, four letters each; asm! returns one register at a time
+fn letters(n: Int) => [n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff, (n >> 24) & 0xff].map(b => b as u8)
+
+if !asm.supported() {
+    print(rose.gold("asm! can't run code on this computer; here's the machine code it would run:"))
+    print(asm.hex("xor eax, eax; cpuid; mov rax, rbx"))
+    sys.exit(0)
+}
+
+unsafe {
+    let parts = ["mov rax, rbx", "mov rax, rdx", "mov rax, rcx"].map(r => asm!("xor eax, eax; cpuid; " + r))
+    let name = parts.map(letters).flatten().decode()          // bytes to text
+    print(rose.pink("maker    ") + name)
+
+    let features = asm!("mov eax, 1; cpuid; mov rax, rcx")      // leaf 1: feature bits in ecx
+    let has = bit => ((features >> bit) & 1) == 1
+    print(rose.pink("features ") + [["SSE3", 0], ["SSSE3", 9], ["SSE4.1", 19], ["SSE4.2", 20], ["POPCNT", 23], ["AES", 25], ["AVX", 28]]
+        .filter(f => has(f[1])).map(f => f[0]).join(" "))
+
+    let ticks = asm.fn("rdtsc; shl rdx, 32; or rax, rdx")
+    let t0 = ticks()
+    sleep(100.ms)
+    let per_sec = (ticks() - t0) * 10
+    print(rose.pink("cycles   ") + "about {(per_sec / 1_000_000)} million a second (the counter's rate)")
+}

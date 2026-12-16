@@ -43,6 +43,9 @@ public final class RFunction implements RCallable {
         this.caps = Caps.current(); // made inside with caps(...): it keeps those limits wherever it's called from
     }
 
+    /** Written inside unsafe { } (a lambda there): its body is unsafe too. */
+    public boolean unsafeBody;
+
     /** The capability limits in force where it was made (null: none). */
     public List<Caps.Set> caps;
 

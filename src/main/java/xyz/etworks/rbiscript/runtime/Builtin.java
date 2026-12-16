@@ -596,6 +596,17 @@ final class Builtin {
                 Collections.reverse(out);
                 return out;
             });
+            case "decode" -> fn("decode", a -> { // [82, 66, 73].decode() == "RBI": bytes (0-255) as UTF-8 text
+                byte[] b = new byte[l.size()];
+                for (int i = 0; i < b.length; i++) {
+                    long v = Types.toLong(l.get(i));
+                    if (v < 0 || v > 255) throw RbisException.value("decode() takes bytes (0 to 255), and item " + i + " is " + v + ".");
+                    b[i] = (byte) v;
+                }
+                int end = b.length;
+                if (!a.flag("keep_nul", false)) for (int i = 0; i < b.length; i++) if (b[i] == 0) { end = i; break; } // C strings stop at NUL
+                return new String(b, 0, end, StandardCharsets.UTF_8);
+            });
             case "join" -> fn("join", a -> {
                 String sep = a.size() > 0 ? a.str(0) : "";
                 StringBuilder sb = new StringBuilder();

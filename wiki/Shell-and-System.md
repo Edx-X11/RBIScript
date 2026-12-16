@@ -340,6 +340,50 @@ platforms' settings and functions, which makes an app from someone else easy to 
 a platform (callbacks) keep the app's limits. `app` is also an expression (`let r = app uses P { ... }` gives the
 block's value), two platforms can't offer the same name, and `Notes.offers` lists what a platform gives.
 
+## Kernel hooks (eBPF)
+
+A function can run when something happens inside the Linux kernel: a file opened, a program started, a network
+packet, a function in a driver. rbis turns the hooks into an eBPF program (through
+[bpftrace](https://github.com/bpftrace/bpftrace)), the kernel checks it (eBPF programs can't crash the kernel or loop
+forever) and runs it at each event. The filtering and counting happen inside the kernel, so only what matches comes
+back to the script.
+
+```rbis
+// every file Steam opens
+@kernel_hook("tracepoint:syscalls:sys_enter_openat", fields: {file: "str(args.filename)"}, comm: "steam")
+fn opened(e) {
+    print("{e.comm} ({e.pid}) opened {e.file}")
+}
+
+// which programs make the most system calls, counted in the kernel, every 5 seconds
+@kernel_count("tracepoint:raw_syscalls:sys_enter", by: "comm", every: 5.sec)
+fn busiest(counts) {
+    for name in select k from k, v in counts order by v desc limit 5 { print(name, counts[name]) }
+}
+
+// files deleted by anyone but root
+@kernel_hook("kprobe:do_unlinkat", filter: "uid != 0")
+fn deleted(e) { print("{e.comm} deleted a file") }
+```
+
+| Part | What it does |
+| --- | --- |
+| the probe | where to hook: `tracepoint:category:name`, `kprobe:function`, `kretprobe:function`, `uprobe:/path:function`, `profile:hz:99`... (`sudo bpftrace -l` lists them) |
+| `fields:` | extra values to read there, as bpftrace expressions: `str(args.filename)`, `args.flags`, `retval`, `kstack` |
+| `comm:`, `pid:` | only this program or process |
+| `filter:` | any bpftrace condition: `"uid != 0 && args.flags & 1"` |
+| `@kernel_count(..., by:, every:)` | count in the kernel by a key (default `comm`), and call the function with the totals every so often |
+
+Every event has `comm` (the program's name), `pid` and `uid`, plus the fields you asked for. Hooks start once the top
+of the script has run, and the script keeps running while they're on; `kernel.stop()` ends them. `kernel.script()`
+shows the program rbis will load, `kernel.hooks()` lists the hooks, and `rbis --dry-run` prints the program
+instead of loading it.
+
+Loading eBPF needs root, so rbis runs bpftrace with `sudo` when the script isn't root (you're asked for your password
+as usual), and it needs bpftrace installed (`sudo pacman -S bpftrace`, or wrap the script in
+`with env(packages: ["bpftrace"]) { }`). Kernel hooks are Linux only, and like other native code they're off under
+`--sandbox` unless `--allow-native` is given.
+
 ## sys
 
 `sys.os` (`"linux"`, `"windows"`, `"macos"`), `sys.arch`, `sys.args`, `sys.user`, `sys.home`, `sys.pid`,

@@ -73,9 +73,9 @@ loop {
 }
 print("k", k)
 
-// asm! can't run on the JVM; a pointer rbis doesn't know (a hardware address) is a MemoryError, not a crash
+// asm! refuses privileged instructions; a pointer rbis doesn't know (a hardware address) is a MemoryError, not a crash
 fn halt_cpu() { asm!("hlt") }
-try { halt_cpu() } catch (UnsupportedError e) { print("asm:", e.kind) }
+try { halt_cpu() } catch (AsmError e) { print("asm:", e.kind) }
 try {
     unsafe {
         let vga = 0xb8000 as *mut u16

@@ -1,0 +1,35 @@
+// Run by tests/kernel/run.sh as root with bpftrace installed: real eBPF hooks. (Not .rbis, so rbis test skips it.)
+var seen = false
+var counted = false
+
+@kernel_hook("tracepoint:syscalls:sys_enter_openat", fields: {file: "str(args.filename)"}, comm: "cat")
+fn opened(e) {
+    if e.file == "/etc/hostname" and !seen {
+        seen = true
+        print("hook: cat opened {e.file}")
+        finish()
+    }
+}
+
+@kernel_count("tracepoint:syscalls:sys_enter_openat", by: "comm", every: 1.sec)
+fn opens(counts) {
+    if counts.has("cat") and !counted {
+        counted = true
+        print("count: cat opened files")
+        finish()
+    }
+}
+
+fn finish() {
+    if seen and counted { kernel.stop() }
+}
+
+// give bpftrace time to attach, then do something the hooks will see
+var tries = 0
+fn poke() {
+    `cat /etc/hostname`
+    tries += 1
+    if (!seen or !counted) and tries < 20 { after 1.sec => poke() }
+    if tries >= 20 { print("timed out"); kernel.stop() }
+}
+after 3.sec => poke()
