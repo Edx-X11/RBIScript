@@ -1,0 +1,51 @@
+#!/usr/bin/env rbis
+// Queries, rules and pre(x) together: a report on installed packages, and a warning that fires as an install
+// pushes the total past a limit.
+//   rbis package-report.rbis              (uses the sample below)
+//   rbis package-report.rbis --pacman     (reads your own packages with expac, on Arch)
+import rbi.rose
+
+var packages = [
+    {name: "steam", repo: "multilib", mb: 9.2},
+    {name: "nvidia-utils", repo: "extra", mb: 732.5},
+    {name: "linux", repo: "core", mb: 141.0},
+    {name: "plasma-desktop", repo: "extra", mb: 32.8},
+    {name: "blender", repo: "extra", mb: 452.1},
+    {name: "glibc", repo: "core", mb: 48.6},
+    {name: "lib32-nvidia-utils", repo: "multilib", mb: 220.4},
+    {name: "unityhub", repo: "aur", mb: 310.9},
+]
+
+if sys.args.contains("--pacman") {
+    let out = `expac "%n|%r|%m"`.out or { "" }
+    let real = select {name: f[0], repo: f[1], mb: (f[2].to_int() ?? 0) / 1048576.0}
+        from f in out.lines().map(l => l.split("|"))
+        where f.len() == 3
+    if real.len() > 0 { packages = real }
+}
+
+print(rose.pink("biggest five"))
+for p in select p from p in packages order by p.mb desc limit 5 {
+    print("  {p.name.pad_right(20)} {rose.dim(p.repo.pad_right(9))} {p.mb.round(1)} MB")
+}
+
+print(rose.pink("by repo"))
+let repos = select repo: g.key, count: g.count, mb: g.items.map(p => p.mb).sum().round(1)
+    from p in packages
+    group by p.repo into g
+    order by mb desc
+for r in repos { print("  {r.repo.pad_right(9)} {r.count} packages, {r.mb} MB") }
+
+// a rule: say so the moment the total goes over the limit, once
+var total = packages.map(p => p.mb).sum()
+let limit = total + 500
+rule "disk budget" when total > limit {
+    print(rose.gold("  over the {limit.round(0)} MB budget (was {pre(total).round(0)} MB before that install)"))
+}
+
+print(rose.pink("installing"))
+for (name, mb) in [("godot", 120.3), ("obs-studio", 95.7), ("android-studio", 1240.0), ("krita", 210.5)] {
+    total = total + mb
+    print("  + {name.pad_right(16)} now {total.round(0)} MB")
+}
+print(rose.dim("the rule ran {rules.fired("disk budget")} time(s)"))

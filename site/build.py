@@ -50,7 +50,9 @@ WIKI_LINKS["Home"] = "index.html"
 # ============================================================================================== highlighting
 
 KEYWORDS = set("""if else unless match for in while loop break continue return try catch finally throw defer using
-after spawn await expect on send""".split())
+after spawn await expect on send rule when""".split())
+# select ... from ... where ...: only keywords when they aren't a method name (.where, .select)
+QUERY = set("""select distinct from where group by into having order desc asc limit offset""".split())
 DECL = set("""let var const fn class struct enum interface impl type behavior view state script supervisor service fuzz grain peg init body import as is
 implements extends static pub priv readonly mut unsafe coroutine chan test bench new and or not timeout""".split())
 TYPES = set("""Int Float String Bool List Map Table Any Void Symbol Path Fn Tuple Range Dec int float string str bool
@@ -82,7 +84,8 @@ def highlight(code: str) -> str:
         cls = None
         if kind == "word":
             after = code[m.end():m.end() + 1]
-            if text in KEYWORDS:
+            before = code[m.start() - 1:m.start()] if m.start() else ""
+            if text in KEYWORDS or (text in QUERY and before != "." and after != "("):
                 cls = "k"
             elif text in DECL:
                 cls = "d"
@@ -249,6 +252,10 @@ FEATURES = [
      "device), a Windows scheduled task or a macOS LaunchAgent with <code>rbis service install</code>."),
     ("Views in real windows", "SwiftUI-style <code>view</code>s open as E_DX Rose windows with <code>show()</code>, "
      "or draw to a PNG with <code>snapshot()</code>, no screen needed."),
+    ("Queries and rules", "<code>select p.name from p in people where p.age &gt;= 18 order by p.age</code>, "
+     "<code>group by</code> included. <code>rule \"low\" when hp &lt; 20 { }</code> runs as its condition turns true."),
+    ("Values that last", "<code>@persist var</code> keeps a value between runs, Orleans-style <code>grain</code>s take "
+     "one call at a time, and the opt-in <code>ai</code> module can call your <code>@tool</code> functions."),
 ]
 
 HERO_CODE = '''#!/usr/bin/env rbis

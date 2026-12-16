@@ -182,6 +182,45 @@ player.heal(25)
 
 Tables have `keys values items get has set remove merge each map_values filter to_json`.
 
+## Queries
+
+When a chain of `where`/`order_by`/`select` gets long, write it as a query instead. It reads like SQL, works on
+anything you can loop over (lists, ranges, tables, channels' results) and gives back a list:
+
+```rbis
+let adults = select p.name from p in people where p.age >= 18 order by p.age desc   // ["Rue", "Maddie", ...]
+
+let rows = select p.name, p.age from p in people order by p.age limit 3
+// [{name: "Ash", age: 17}, {name: "Kit", age: 19}, {name: "Maddie", age: 27}]
+
+let towns = select g.key, people: g.count
+    from p in people
+    group by p.city into g
+    having g.count >= 2
+    order by g.count desc, g.key
+```
+
+The clauses run in this order: `from` (with `where`), `group by ... into` (with `having`), `order by`, `limit`,
+`offset`, then the columns. One column gives a list of plain values; several columns, or one with a name
+(`select who: p.name`), give a list of tables named after each column's last field. `select distinct` drops repeats,
+`from k, v in table` and `from i, x in list` work like `for`, `order by` sorts by several keys (`asc` or `desc`
+each) and keeps ties in their original order, and missing (`nil`) keys sort last. Each group has `key`, `items`
+and `count`. The clause words are only keywords inside a query, so `.where(...)`, `.select(...)` and a variable
+called `limit` still work.
+
+## Earlier values: pre
+
+`pre(x)` is the value `x` had before its latest change (from Lucid, where every variable is a stream of values).
+Before `x` has changed, it's `nil`, or the second argument:
+
+```rbis
+var reading = 0
+for r in [3, 5, 4, 8] {
+    reading = r
+    if reading > pre(reading, 0) { print("going up") }
+}
+```
+
 ## Structs, classes and interfaces
 
 ```rbis

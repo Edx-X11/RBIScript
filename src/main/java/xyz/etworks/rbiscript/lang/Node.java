@@ -96,6 +96,34 @@ public sealed interface Node {
     record Comprehension(Pos pos, Node expr, List<String> vars, Node iter, Node cond) implements Node {
     }
 
+    /**
+     * {@code select p.name, p.age from p in people where p.age >= 18 order by p.age desc limit 3}: a query over
+     * anything that can be looped over. One unnamed column gives a list of values; several (or named ones) give a
+     * list of tables. {@code group by key into g} turns the rows into groups ({@code g.key}, {@code g.items},
+     * {@code g.count}) that {@code having}, {@code order by} and the columns then see.
+     */
+    record Query(Pos pos, boolean distinct, List<Column> columns, List<String> vars, Node source, Node where,
+                 Node groupBy, String into, Node having, List<OrderKey> orderBy, Node limit, Node offset) implements Node {
+    }
+
+    /** One column of a select: {@code name: expr}, or just {@code expr} (named after its last field). */
+    record Column(String name, Node expr, boolean named) {
+    }
+
+    record OrderKey(Node key, boolean descending) {
+    }
+
+    /** {@code pre(x)} or {@code pre(x, otherwise)}: the value x had before its latest change (Lucid's pre). */
+    record Pre(Pos pos, String name, Node otherwise) implements Node {
+    }
+
+    /**
+     * {@code rule "low health" when player.hp < 20 { ... }}: runs its block each time the condition turns true.
+     * It's checked whenever something it reads changes ({@code reads}: the names and fields in the condition).
+     */
+    record Rule(Pos pos, String name, Node when, Block body, java.util.Set<String> reads) implements Node {
+    }
+
     /** {@code {key: value for k, v in table if cond}}. */
     record TableComprehension(Pos pos, Node key, Node value, List<String> vars, Node iter, Node cond) implements Node {
     }

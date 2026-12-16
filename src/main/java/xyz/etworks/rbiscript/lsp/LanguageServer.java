@@ -230,7 +230,9 @@ public final class LanguageServer {
             boolean mod = e.getValue() instanceof RModule;
             items.add(item(e.getKey(), mod ? 9 : 3, mod ? "module: " + ((RModule) e.getValue()).about : "built-in", null));
         }
-        for (Decl d : Decls.of(text).all) items.add(item(d.name, d.completionKind(), d.signature, d.doc));
+        for (Decl d : Decls.of(text).all) {
+            if (!d.kind.equals("rule")) items.add(item(d.name, d.completionKind(), d.signature, d.doc)); // a rule's name is a string
+        }
         return dedupe(items);
     }
 
@@ -480,6 +482,9 @@ public final class LanguageServer {
                 Map.entry("script", "A Papyrus-style script with `on init`, timers and `on event(:name)`."),
                 Map.entry("service", "Code that runs in the background: `service Name(start: :login) { }`. `rbis service install file.rbis` makes it a systemd unit, Windows scheduled task or LaunchAgent."),
                 Map.entry("grain", "One object per id that takes one call at a time: `grain Wallet { }`, then `Wallet.get(\"maddie\")`. With `@persist` its fields are kept between runs."),
+                Map.entry("select", "A query: `select p.name from p in people where p.age >= 18 order by p.age desc limit 3`. Also `group by key into g`, `having`, `offset` and `select distinct`."),
+                Map.entry("rule", "Runs when its condition turns true: `rule \"low health\" when player.hp < 20 { ... }`. The `rules` module lists them and switches them off and on."),
+                Map.entry("pre", "The value a variable had before its latest change: `pre(x)`, or `pre(x, 0)` when it hasn't changed yet."),
                 Map.entry("fuzz", "A test RBIScript fills in: `fuzz \"name\" (text: String) { }` runs with many made-up values and shrinks any failure."),
                 Map.entry("peg", "A Janet-style grammar: `peg { n: capture(digits), \"bpm\" }`."),
                 Map.entry("expect", "Answers an interactive command's prompts: `expect $ cmd { on \"?\" => send \"y\\n\" }`."),
@@ -587,6 +592,7 @@ public final class LanguageServer {
                 case "variant" -> 22;
                 case "type" -> 26;
                 case "let" -> 14;
+                case "rule" -> 24;
                 default -> 13;
             };
         }
@@ -710,6 +716,7 @@ public final class LanguageServer {
                 case Node.TypeAlias t -> make("type", t.name(), "type " + t.name() + " = " + t.type(), t.pos());
                 case Node.Supervisor s -> make("supervisor", s.name(), "supervisor " + s.name(), s.pos());
                 case Node.Service s -> make("service", s.name(), "service " + s.name(), s.pos());
+                case Node.Rule ru -> make("rule", ru.name(), "rule \"" + ru.name() + "\" when ...", ru.pos());
                 default -> null;
             };
             if (d == null) return null;

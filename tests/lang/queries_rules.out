@@ -1,0 +1,31 @@
+["Rue", "Maddie", "Bo", "Kit"]
+[{name: "Ash", age: 17}, {name: "Kit", age: 19}, {name: "Bo", age: 27}]
+[{who: "Maddie"}, {who: "Rue"}]
+[{key: "Alexandria", people: 2, oldest: 27}, {key: "Glasgow", people: 2, oldest: 34}]
+["Glasgow", "Dumbarton", "Alexandria"]
+[{town: "Alexandria", n: 2}, {town: "Glasgow", n: 2}, {town: "Dumbarton", n: 1}]
+[9, 25]
+["c", "b"]
+[{i: 0, x: "a"}, {i: 1, x: "b"}]
+[]
+[1, 2, 3, null]
+[3, 2, 1, null]
+[4, 6]
+still a name ["A", "B"]
+limit needs a whole number of rows (0 or more), not -1.
+was 18 now 21
+null 0
+rises: 3
+Find a potion! hp = 15
+Find a potion! hp = 5
+[{name: "low health", on: true, fired: 2, reads: [".hp", "player"]}]
+Find a potion! hp = 1
+fired 3
+night mode on at 22
+night mode on at 21
+level 3
+that's loud
+that's loud
+late
+["cap", "loud", "low health", "night"]
+There's no rule called "nope".

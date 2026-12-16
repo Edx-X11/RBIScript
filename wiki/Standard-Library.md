@@ -146,3 +146,8 @@ A tool's parameters become its schema from their types (`Int` → integer, `List
 `"a" | "b"` → a choice); its answer goes back to the model as text or JSON, and an error in a tool goes back as an
 error message so the model can try something else. A model gets ten rounds of tool calls per question at most.
 
+## rules
+
+The `rule "..." when ... { }` blocks in the program (see Behaviors, Views and States): `list()`, `on(name)`,
+`off(name)`, `fired(name)` and `check()`.
+
