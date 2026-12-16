@@ -6,7 +6,7 @@ p=$1; base=$2
 python3 - "$p" <<'PY'
 import re,sys
 p=sys.argv[1]
-regs=set('rax rbx rcx rdx rsi rdi rsp rbp r8 r9 r10 r11 r12 r13 r14 r15 eax ebx ecx edx esi edi esp ebp'.split()+[f'r{i}d' for i in range(8,16)])
+regs=set('rax rbx rcx rdx rsi rdi rsp rbp r8 r9 r10 r11 r12 r13 r14 r15 eax ebx ecx edx esi edi esp ebp'.split()+[f'r{i}d' for i in range(8,16)]+['cr0','cr2','cr3','cr4','cr8'])
 out=[]
 for l in open(p+'.s'):
     m=re.match(r'^    mov (r[a-z0-9]+), ([A-Za-z_.][A-Za-z0-9_.]*)$',l.rstrip('\n'))

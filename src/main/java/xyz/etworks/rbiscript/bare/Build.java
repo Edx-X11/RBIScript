@@ -45,7 +45,7 @@ public final class Build {
     public static Result build(Source src, String target) {
         Node.Block[] parsed = parse(src);
         Compiler c = new Compiler(target);
-        String asm = c.compile(parsed[0], parsed[1]);
+        String asm = c.compile(parsed[0], parsed[1], src.name(), src.path() == null ? null : src.path().toAbsolutePath().getParent());
         return link(c, asm, target);
     }
 
@@ -73,13 +73,14 @@ public final class Build {
             items.add(new Item("limine_requests_start", u64s(0xf6b8f4b39de7d1aeL, 0xfab91a6940fcb9cfL, 0x785c6ed015d3e316L, 0x181e920a7852b9d9L), 32, 8));
             items.add(new Item("limine_base_revision", u64s(0xf9562b2d5c95a6c8L, 0x6a7b384944536bdcL, 3), 24, 8));
             items.add(new Item("limine_fb_request", u64s(0xc7b1dd30df4c8b88L, 0x0a82e883a194f07bL, 0x9d5827dcd881dd75L, 0xa3148604f6fab11bL, 0, 0), 48, 8));
+            items.add(new Item("limine_memmap_request", u64s(0xc7b1dd30df4c8b88L, 0x0a82e883a194f07bL, 0x67cf3d9d378a806fL, 0xe304acdfc50c3c62L, 0, 0), 48, 8));
+            items.add(new Item("limine_hhdm_request", u64s(0xc7b1dd30df4c8b88L, 0x0a82e883a194f07bL, 0x48dcf1cb8ad2b852L, 0x63984e959a98244bL, 0, 0), 48, 8));
             items.add(new Item("limine_requests_end", u64s(0xadc0e0531bb10d03L, 0x9572709f31764c62L), 16, 8));
         }
         List<Item> zeros = new ArrayList<>();
         for (var e : c.data.entrySet()) {
             int al = c.align.getOrDefault(e.getKey(), e.getKey().startsWith("s_") ? 1 : 8);
-            boolean buffer = e.getKey().startsWith("g_") && al == 16;
-            if (buffer) zeros.add(new Item(e.getKey(), null, e.getValue().length, al));
+            if (c.zeroed.contains(e.getKey())) zeros.add(new Item(e.getKey(), null, e.getValue().length, al));
             else items.add(new Item(e.getKey(), e.getValue(), e.getValue().length, al));
         }
         items.addAll(zeros);
@@ -110,6 +111,13 @@ public final class Build {
         byte[] data = new byte[(int) fileSize];
         for (Item i : items) {
             if (i.bytes() != null) System.arraycopy(i.bytes(), 0, data, (int) (addr.get(i.label()) - dataAddr), i.bytes().length);
+        }
+        for (var t : c.stringTables.entrySet()) { // tables of strings hold the strings' addresses
+            int base0 = (int) (addr.get(t.getKey()) - dataAddr);
+            for (String[] p2 : t.getValue()) {
+                long a = addr.get(p2[1]);
+                for (int k = 0; k < 8; k++) data[base0 + Integer.parseInt(p2[0]) + k] = (byte) (a >>> (8 * k));
+            }
         }
         long entry = textAddr + p.labels().get("_start");
         byte[] elf = elf(p.code(), textAddr, PAGE, data, memSize, dataAddr, dataOff, entry);
@@ -259,7 +267,8 @@ public final class Build {
                     + (e.hint == null ? "" : "\n  " + e.hint));
             return 1;
         } catch (Compiler.BuildError e) {
-            System.err.println(file + (e.pos.line() > 0 ? ":" + e.pos.line() + ":" + e.pos.col() : "") + ": " + e.getMessage());
+            String where = e.file == null || e.file.equals(in.getFileName().toString()) ? file : e.file;
+            System.err.println(where + (e.pos.line() > 0 ? ":" + e.pos.line() + ":" + e.pos.col() : "") + ": " + e.getMessage());
             return 1;
         } catch (RbisException | IllegalStateException e) {
             System.err.println(file + ": " + e.getMessage());

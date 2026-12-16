@@ -1,4 +1,0 @@
-@entry
-fn main() { let n = 3
-puts("n is {n}")
-return 0 }

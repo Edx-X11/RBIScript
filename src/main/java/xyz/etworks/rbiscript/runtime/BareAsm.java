@@ -130,10 +130,31 @@ public final class BareAsm {
                 o.u8((int) Asm.number(line, text, ops[0]));
             }
             case "push", "pop" -> {
+                if (op.equals("push") && ops.length == 1 && Asm.reg(ops[0]) == null) { // push 5: sign-extended to 64 bits
+                long v = Asm.number(line, text, ops[0]);
+                if (Asm.fits8(v)) {
+                    o.u8(0x6A);
+                    o.u8((int) v);
+                } else if (Asm.fits32(v)) {
+                    o.u8(0x68);
+                    o.u32(v);
+                } else throw Asm.err(line, text, "push takes a number that fits in 32 bits.", null);
+                return true;
+                }
                 Asm.Reg r = Asm.reg(ops.length == 1 ? ops[0] : "");
                 if (r == null || !r.wide()) throw Asm.err(line, text, op + " takes a 64-bit register.", null);
                 if (r.n() >= 8) o.u8(0x41);
                 o.u8((op.equals("push") ? 0x50 : 0x58) + (r.n() & 7));
+            }
+            case "cld" -> o.u8(0xFC);
+            case "std" -> o.u8(0xFD);
+            case "rdmsr" -> {
+                o.u8(0x0F);
+                o.u8(0x32);
+            }
+            case "wrmsr" -> {
+                o.u8(0x0F);
+                o.u8(0x30);
             }
             case "call" -> {
                 Asm.need(line, text, ops, 1);
@@ -202,6 +223,13 @@ public final class BareAsm {
             case "movsxd" -> {
                 Asm.need(line, text, ops, 2);
                 R d = reg(ops[0]);
+                R s32 = reg(ops[1]);
+                if (d != null && d.size() == 8 && s32 != null && s32.size() == 4) { // movsxd rax, eax
+                    Asm.rex(o, true, d.n(), s32.n(), false);
+                    o.u8(0x63);
+                    Asm.modrm(o, d.n(), s32.n());
+                    return true;
+                }
                 M m = mem(ops[1], line, text);
                 if (d == null || d.size() != 8 || m == null) throw Asm.err(line, text, "movsxd reads a dword from memory into a 64-bit register.", null);
                 memOp(o, 0, true, new int[]{0x63}, d.n(), m, false);
@@ -213,11 +241,11 @@ public final class BareAsm {
                 if (d == null || d.size() != 8 || m == null) throw Asm.err(line, text, "lea takes a 64-bit register and [register + n].", null);
                 memOp(o, 0, true, new int[]{0x8D}, d.n(), m, false);
             }
-            case "lidt", "lgdt" -> {
+            case "lidt", "lgdt", "invlpg" -> {
                 Asm.need(line, text, ops, 1);
                 M m = mem(ops[0], line, text);
                 if (m == null) throw Asm.err(line, text, op + " takes a memory operand: " + op + " [rax].", null);
-                memOp(o, 0, false, new int[]{0x0F, 0x01}, op.equals("lidt") ? 3 : 2, m, false);
+                memOp(o, 0, false, new int[]{0x0F, 0x01}, op.equals("lidt") ? 3 : op.equals("lgdt") ? 2 : 7, m, false);
             }
             case "mov" -> {
                 Asm.need(line, text, ops, 2);
@@ -247,6 +275,18 @@ public final class BareAsm {
                     int size = d.size();
                     if (sm.size() != 0 && sm.size() != size) throw Asm.err(line, text, "the register and the memory size don't match.", null);
                     memOp(o, size == 2 ? 1 : 0, size == 8, new int[]{size == 1 ? 0x8A : 0x8B}, d.n(), sm, size == 1);
+                    return true;
+                }
+                int cr = control(ops[1]), crTo = control(ops[0]);
+                if (cr >= 0 || crTo >= 0) { // mov rax, cr2 / mov cr3, rax
+                    Asm.Reg g = Asm.reg(cr >= 0 ? ops[0] : ops[1]);
+                    if (g == null || !g.wide()) throw Asm.err(line, text, "control registers move to and from 64-bit registers.", null);
+                    int c = cr >= 0 ? cr : crTo;
+                    int rex = 0x40 | ((c & 8) != 0 ? 4 : 0) | ((g.n() & 8) != 0 ? 1 : 0);
+                    if (rex != 0x40) o.u8(rex);
+                    o.u8(0x0F);
+                    o.u8(cr >= 0 ? 0x20 : 0x22);
+                    o.u8(0xC0 | ((c & 7) << 3) | (g.n() & 7));
                     return true;
                 }
                 String label = ops[1].toLowerCase(Locale.ROOT);
@@ -330,6 +370,11 @@ public final class BareAsm {
         }
     }
 
+    static int control(String s) {
+        String t = s.strip().toLowerCase(Locale.ROOT);
+        return t.matches("cr[0-48]") ? Integer.parseInt(t.substring(2)) : -1;
+    }
+
     /** What assembling a program gives: its bytes and where each label landed. */
     public record Program(byte[] code, Map<String, Integer> labels) {
     }
@@ -349,6 +394,10 @@ public final class BareAsm {
                 if (c >= 0) line = line.substring(0, c);
                 if (line.strip().startsWith(".")) {
                     String d = line.strip();
+                    if (d.startsWith(".balign ")) { // .balign 16, 0xcc: pad to a boundary with that byte
+                        lines.add(new String[]{String.valueOf(ln + 1), d});
+                        continue;
+                    }
                     if (!d.matches("^\\.[A-Za-z_.$][A-Za-z0-9_.$]*:.*")) continue; // directives (.text, .set ...) are for other assemblers
                 }
                 for (String part : line.split(";")) {
@@ -379,6 +428,13 @@ public final class BareAsm {
                     String text = l[1];
                     if (text.endsWith(":")) {
                         o.labels.put(text.substring(0, text.length() - 1).toLowerCase(Locale.ROOT), o.pos());
+                        continue;
+                    }
+                    if (text.startsWith(".balign ")) {
+                        String[] a = text.substring(8).split(",");
+                        int to = (int) (long) Asm.imm(a[0].strip());
+                        int fill = a.length > 1 ? (int) (long) Asm.imm(a[1].strip()) : 0x90;
+                        while (o.pos() % to != 0) o.u8(fill);
                         continue;
                     }
                     if (!one(o, line, text, names, absolute, absFixups, jumps)) Asm.one(o, line, text, written, names);
