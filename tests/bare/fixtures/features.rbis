@@ -1,0 +1,194 @@
+// Every part of the bare-metal subset, built for the linux target and compared with features.out.
+
+layout Header packed {
+    magic: u32
+    version: u8
+    flags: u8 { ready: 1, error: 1, mode: 3 }
+    name: u8[8]
+}
+
+layout Pair { a: u8, b: u64 }
+
+const LIMIT = 10
+const MASK = (1 << 4) - 1
+var counter = 0
+let greeting = "hi there"
+let scratch = reserve(64)
+
+fn line(label: *u8, value) {
+    puts(label)
+    puts(": ")
+    put_int(value)
+    putc(10)
+    return 0
+}
+
+fn six(a, b, c, d, e, f) { return a * 100000 + b * 10000 + c * 1000 + d * 100 + e * 10 + f }
+
+fn fact(n) {
+    if n <= 1 { return 1 }
+    return n * fact(n - 1)
+}
+
+fn bump() {
+    counter += 1
+    return counter
+}
+
+// asm! drops its lines straight into the function: this one returns early with 7 in rax.
+fn seven() {
+    asm!("mov eax, 7; leave; ret")
+    return 0
+}
+
+fn sum_to(n) {
+    var total = 0
+    for i in 1..n { total += i }
+    return total
+}
+
+@entry
+fn main() {
+    // arithmetic and the C-style rules for negative division
+    line("add", 7 + 5 * 3)
+    line("div", -7 / 2)
+    line("mod", -7 % 2)
+    line("mod2", 7 % -2)
+    line("mod3", -8 % 4)
+    line("and/or", (1 and 5) * 100 + (0 or 3) * 10 + (0 and 9))
+    line("shift", (1 << 10) >> 3)
+    line("neg shift", -16 >> 2)
+    line("bits", (0xF0 | 0x0F) & ~0x3C ^ 1)
+    line("const", LIMIT * MASK)
+    line("power", 2 ** 10 + 3 ** 0)
+    line("compare", (3 < 4) + (4 <= 4) + (5 > 6) + (6 >= 6) + (1 == 1) + (1 != 1))
+    line("chain", 1 < 2 < 3)
+    line("chain2", 1 < 3 < 2)
+    line("not", !0 + !5)
+    line("ternary", 5 > 3 ? 11 : 22)
+
+    // and/or don't evaluate the right side when they don't need to
+    counter = 0
+    let x = 0 and bump()
+    let y = 1 or bump()
+    let z = 1 and bump()
+    line("short circuit", x * 100 + y * 10 + z)
+    line("bumps", counter)
+
+    // loops
+    var w = 0
+    while w < 100 {
+        w += 7
+        if w % 2 == 0 { continue }
+        if w > 50 { break }
+    }
+    line("while", w)
+    var n = 0
+    loop {
+        n += 1
+        if n == 5 { break }
+    }
+    line("loop", n)
+    line("for", sum_to(LIMIT))
+    var odd = 0
+    for i in 0..<10 {
+        if i % 2 == 0 { continue }
+        odd += i
+    }
+    line("for odd", odd)
+    var nested = 0
+    for i in 0..<4 {
+        for j in 0..<4 {
+            if j > i { break }
+            nested += 1
+        }
+    }
+    line("nested", nested)
+
+    // calls
+    line("six", six(1, 2, 3, 4, 5, 6))
+    line("fact", fact(15))
+    line("unless", 0)  unless 1
+    puts("conditional\n") if counter == 2
+
+    // compound assignment
+    var c = 5
+    c *= 3
+    c -= 1
+    c = c << 2
+    c = c | 1
+    c /= 3
+    c %= 7
+    line("compound", c)
+
+    // pointers: sizes, sign extension, scaling, writes
+    let buf = scratch
+    memset(buf, 0xFF, 16)
+    let as8 = buf as *i8
+    let as16 = buf as *u16
+    let as32 = buf as *mut i32
+    line("i8", as8[0])
+    line("u8", buf[0])
+    line("u16", as16[1])
+    line("i32", as32[0])
+    as32[1] = 0x12345678
+    line("byte 4", buf[4])
+    line("byte 7", buf[7])
+    let wide = buf as *mut u64
+    wide[0] = 0
+    *wide = 258
+    line("deref", *wide)
+    line("u8 of 258", buf[0])
+    let p = buf as *mut u32
+    let q = p + 3
+    line("ptr diff", q - p)
+    line("ptr bytes", (q as u64) - (p as u64))
+    *q = 99
+    line("ptr write", p[3])
+    line("cast u8", 0x1FF as u8)
+    line("cast i8", 0xFF as i8)
+    line("cast i16", 0x8000 as i16)
+    line("cast i32", 0xFFFFFFFF as i32)
+    line("cast u32", -1 as u32)
+
+    // layouts
+    line("Header.size", Header.size)
+    line("Pair.size", Pair.size)
+    memset(buf, 0, 64)
+    let h = buf as *mut Header
+    h.magic = 0x52424921
+    h.version = 2
+    h.ready = 1
+    h.mode = 5
+    h.error = 0
+    line("magic", h.magic)
+    line("version", h.version)
+    line("flags", h.flags)
+    line("mode", h.mode)
+    line("ready", h.ready)
+    h.mode = 2
+    line("mode again", h.mode)
+    line("flags again", h.flags)
+    memcpy(h.name, greeting, 8)
+    line("name[3]", h.name[3])
+    line("raw version", buf[4])
+    let pairs = buf as *mut Pair
+    pairs[1].b = 77
+    line("pair[1].b", pairs[1].b)
+    line("pair offset", (buf as *mut u64)[3])
+
+    // strings and output helpers
+    puts(greeting)
+    putc(10)
+    put_hex(0xBEEF)
+    putc(10)
+    put_hex(-1)
+    putc(10)
+    put_int(-9223372036854775807)
+    putc(10)
+    line("strlen", puts("") + 0)
+
+    // inline assembly
+    line("asm", seven() * 6)
+    return 0
+}

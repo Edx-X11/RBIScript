@@ -96,6 +96,97 @@ public sealed interface Node {
     record Comprehension(Pos pos, Node expr, List<String> vars, Node iter, Node cond) implements Node {
     }
 
+    /**
+     * {@code select p.name, p.age from p in people where p.age >= 18 order by p.age desc limit 3}: a query over
+     * anything that can be looped over. One unnamed column gives a list of values; several (or named ones) give a
+     * list of tables. {@code group by key into g} turns the rows into groups ({@code g.key}, {@code g.items},
+     * {@code g.count}) that {@code having}, {@code order by} and the columns then see.
+     */
+    record Query(Pos pos, boolean distinct, List<Column> columns, List<String> vars, Node source, Node where,
+                 Node groupBy, String into, Node having, List<OrderKey> orderBy, Node limit, Node offset) implements Node {
+    }
+
+    /** One column of a select: {@code name: expr}, or just {@code expr} (named after its last field). */
+    record Column(String name, Node expr, boolean named) {
+    }
+
+    record OrderKey(Node key, boolean descending) {
+    }
+
+    /**
+     * {@code #[allow 22 from lan]}: a quoted block (from Rebol). Bare words stay words (symbols), {@code (expr)} is
+     * worked out, {@code {...}} is code to run later, nested {@code [...]} are blocks. {@code lines} holds each item's
+     * line, so a dialect can treat each line as one sentence.
+     */
+    record QuotedBlock(Pos pos, List<Node> items, List<Integer> lines, List<Integer> cols) implements Node {
+    }
+
+    /** {@code with caps(read: [...]) { ... }}: runs the block with the value's limits (capabilities, for now). */
+    record With(Pos pos, Node value, Block body) implements Node {
+    }
+
+    /**
+     * {@code platform Cli(read: [...], run: [...]) { fn say(text) { ... } }}: the effects an app may use (from Roc).
+     * Its settings limit the platform itself; its functions are all an app gets.
+     */
+    record Platform(Pos pos, String name, List<Arg> args, Block body) implements Node {
+    }
+
+    /** {@code app "name" uses Cli, Files { ... }}: runs with no access of its own, only its platforms' functions. */
+    record App(Pos pos, String name, List<Node> platforms, Block body) implements Node {
+    }
+
+    /** {@code extern "c" fn getpid(): i32}: a C function from a library ("c" is the C library). */
+    record Extern(Pos pos, String lib, String name, List<Param> params, TypeRef ret) implements Node {
+    }
+
+    /**
+     * {@code layout Header packed { magic: u32, flags: u8 { ready: 1, mode: 3 }, name: u8[16] }}: how bytes are laid
+     * out in native memory, C-style (aligned unless packed). Bit fields name ranges inside a field, lowest bit first.
+     */
+    record Layout(Pos pos, String name, boolean packed, List<LayoutField> fields) implements Node {
+    }
+
+    record LayoutField(String name, String type, int count, List<BitField> bits) {
+    }
+
+    record BitField(String name, int width) {
+    }
+
+    /** {@code assert x == 3} (or {@code assert(x, "message")}): on failure it shows the code and, for a comparison, both sides. */
+    record Assert(Pos pos, Node cond, Node message, String source) implements Node {
+    }
+
+    /** A bare word inside a quoted block. */
+    record WordLit(Pos pos, String name) implements Node {
+    }
+
+    /**
+     * {@code dialect Firewall { var rules = []; allow (port: Int) from (zone: Word) => ...; on end => rules }}: a
+     * little language for quoted blocks. Each phrase is a pattern of words and typed slots with code to run.
+     */
+    record Dialect(Pos pos, String name, List<Node> members, List<Phrase> phrases, Node onStart, Node onEnd) implements Node {
+    }
+
+    /** One phrase of a dialect: {@code allow (port: Int) from? (zone: Word)} {@code => body}. */
+    record Phrase(Pos pos, List<PhrasePart> parts, Node body) {
+    }
+
+    /** A literal word to match ({@code word != null}), or a slot that binds a value of a type. */
+    record PhrasePart(String word, String slot, TypeRef type, boolean optional, boolean many) {
+    }
+
+    /** {@code pre(x)} or {@code pre(x, otherwise)}: the value x had before its latest change (Lucid's pre). */
+    record Pre(Pos pos, String name, Node otherwise) implements Node {
+    }
+
+    /**
+     * {@code rule "low health" when player.hp < 20 { ... }}: runs its block each time the condition turns true.
+     * It's checked whenever something it reads changes ({@code reads}: the names and fields in the condition).
+     */
+    record Rule(Pos pos, String name, Node when, Block body, java.util.Set<String> reads) implements Node {
+    }
+
     /** {@code {key: value for k, v in table if cond}}. */
     record TableComprehension(Pos pos, Node key, Node value, List<String> vars, Node iter, Node cond) implements Node {
     }

@@ -1,0 +1,12 @@
+env(packages: [java, rg], pure)
+["definitely-not-a-program-rbis"]
+true
+hiya true true
+true
+gone true
+java runs: true
+others don't: true
+This block needs definitely-not-a-program-rbis, which isn't installed.
+no such folder
+true
+env() knows packages, vars, path, dir, install, pure and run, not packgaes.

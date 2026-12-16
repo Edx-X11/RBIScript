@@ -49,6 +49,12 @@ public final class Interpreter {
     /** bench "name" { } blocks (for rbis test --bench). */
     public final List<RFunction> benches = new ArrayList<>();
     public final List<RFunction> fuzzes = new ArrayList<>();
+    /** Functions marked @tool, which ai.ask(..., tools: :all) offers to the model. */
+    public final List<RFunction> toolFunctions = new ArrayList<>();
+    /** Per-run state that library modules keep (ai settings, persisted values...). */
+    public final Map<String, Object> extras = new java.util.concurrent.ConcurrentHashMap<>();
+    /** rule "..." when ... { } blocks. */
+    public final Rules rules = new Rules();
 
     static boolean isIdentifier(String s) {
         return s.matches("[A-Za-z_][A-Za-z0-9_]*");
@@ -62,6 +68,8 @@ public final class Interpreter {
     public volatile String runningService;
     /** Whether a service block ran (so --service with a wrong name can say so). */
     public boolean serviceRan;
+    /** The script's top-level scope (for sys.state snapshots). */
+    public Env mainEnv;
     public final Events events = new Events(this);
     private ScheduledExecutorService scheduler;
     public Source mainSource;
@@ -126,6 +134,7 @@ public final class Interpreter {
         mainSource = src;
         Block program = Parser.parse(src);
         Env env = new Env(globals);
+        mainEnv = env;
         Object last = runIn(program, env, "<main>", src);
         Binding main = env.vars.get("main");
         if (main != null && main.value instanceof RFunction f) {
@@ -155,6 +164,7 @@ public final class Interpreter {
     }
 
     public void waitForTimers() {
+        Kernel.startPending(this); // kernel hooks start once the top of the script has run
         while (pendingTimers.get() > 0 || keepAlive.get() > 0) Gil.sleep(10);
     }
 
@@ -260,6 +270,8 @@ public final class Interpreter {
                     benches.add(fn);
                     if (!isIdentifier(d.name())) return null;
                 }
+                if (fn.hasDecorator("tool")) toolFunctions.add(fn);
+                if (fn.hasDecorator("kernel_hook") || fn.hasDecorator("kernel_count")) Kernel.register(this, d, fn, env);
                 if (fn.hasDecorator("fuzz")) {
                     fuzzes.add(fn);
                     if (!isIdentifier(d.name())) return null;
@@ -359,6 +371,61 @@ public final class Interpreter {
             }
             case Expect x -> {
                 return Expecter.run(this, x, env);
+            }
+            case Rule r -> {
+                rules.add(this, r, env);
+                return null;
+            }
+            case Assert as -> {
+                Object left = null, right = null;
+                boolean ok;
+                if (as.cond() instanceof Binary b && List.of("==", "!=", "<", ">", "<=", ">=").contains(b.op())) {
+                    left = eval(b.l(), env);
+                    right = eval(b.r(), env);
+                    ok = Values.truthy(Ops.binary(this, b.op(), left, right));
+                } else {
+                    ok = Values.truthy(eval(as.cond(), env));
+                }
+                if (!ok) {
+                    String msg = as.message() != null ? Values.str(eval(as.message(), env)) + " (assert " + as.source() + ")"
+                            : "assert " + as.source();
+                    if (as.cond() instanceof Binary) msg += " (left side: " + Values.repr(left) + ", right side: " + Values.repr(right) + ")";
+                    throw RbisException.of("AssertError", msg);
+                }
+                return null;
+            }
+            case Extern ex -> {
+                List<String> types = new ArrayList<>(), names = new ArrayList<>();
+                for (Param p : ex.params()) {
+                    types.add(p.type().toString());
+                    names.add(p.name());
+                }
+                env.define(ex.name(), Ffi.extern(this, ex.lib(), ex.name(), types, names, ex.ret() == null ? null : ex.ret().toString()), false);
+                return null;
+            }
+            case Layout ly -> {
+                env.define(ly.name(), new RLayout(ly), false);
+                return null;
+            }
+            case Platform pf -> {
+                Platforms.declare(this, pf, env);
+                return null;
+            }
+            case App ap -> {
+                return Platforms.run(this, ap, env);
+            }
+            case With w -> {
+                Object v = eval(w.value(), env);
+                if (v instanceof Caps.Set s) return Caps.narrow(s, () -> exec(w.body(), new Env(env)));
+                if (v instanceof xyz.etworks.rbiscript.lib.Environments.Spec s) {
+                    return xyz.etworks.rbiscript.lib.Environments.run(this, s, () -> exec(w.body(), new Env(env)));
+                }
+                throw RbisException.type("with needs caps(...) or env(...) to work inside, not "
+                        + Values.typeName(v) + ".");
+            }
+            case Dialect d -> {
+                env.define(d.name(), new RDialect(d, env), false);
+                return null;
             }
             case Service sv -> {
                 // as a service (rbis --service Name file.rbis), only that service's code runs; run directly, each
@@ -588,6 +655,7 @@ public final class Interpreter {
                 }
             }
             case EnvVar e -> {
+                Caps.env(e.name());
                 return getenv(e.name());
             }
             case SelfRef s -> {
@@ -613,6 +681,24 @@ public final class Interpreter {
             }
             case TableComprehension c -> {
                 return tableComprehension(c, env);
+            }
+            case QuotedBlock qb -> {
+                return quoted(qb, env);
+            }
+            case WordLit w -> {
+                return Sym.of(w.name());
+            }
+            case Query q -> {
+                return Queries.run(this, q, env);
+            }
+            case Pre pr -> {
+                Binding b = env.find(pr.name());
+                if (b == null) {
+                    throw RbisException.of("NameError", "'" + pr.name() + "' hasn't been declared, so it has no earlier value.").error
+                            .hint("pre(x) gives the value x had before it last changed.").raise();
+                }
+                if (b.hasPrevious) return b.previous;
+                return pr.otherwise() == null ? null : eval(pr.otherwise(), env);
             }
             case Comprehension c -> {
                 return comprehension(c, env);
@@ -718,8 +804,10 @@ public final class Interpreter {
                 return v;
             }
             case Lambda l -> {
-                return new RFunction(l.name(), l.params(), l.ret(), l.body(), env, source(), List.of(), null, null,
+                RFunction fn = new RFunction(l.name(), l.params(), l.ret(), l.body(), env, source(), List.of(), null, null,
                         env.ownerClass(), false, null);
+                fn.unsafeBody = inUnsafe();
+                return fn;
             }
             case Backtick b -> {
                 String cmd = buildCommand(b.parts(), env);
@@ -776,6 +864,7 @@ public final class Interpreter {
             }
             case Deref d -> {
                 Object p = eval(d.e(), env);
+                if (p instanceof RPointer rp && inUnsafe()) return Ffi.read(rp, rp.type());
                 throw pointerError(p);
             }
             case Pipe p -> {
@@ -805,14 +894,25 @@ public final class Interpreter {
         return java.util.Collections.unmodifiableList(new ArrayList<>(l));
     }
 
+    /** Inside an unsafe { } block (in this function)? */
+    public boolean inUnsafe() {
+        Frame f = frame();
+        return f != null && f.unsafe > 0;
+    }
+
+    public void needUnsafe(String what) {
+        if (!inUnsafe()) {
+            throw RbisException.of("UnsafeError", what + " happens inside unsafe { }.").error
+                    .hint("Raw memory and C code are kept inside unsafe blocks so the rest of the program stays safe.").raise();
+        }
+    }
+
     RbisException pointerError(Object p) {
         if (frame() == null || frame().unsafe == 0) {
-            return RbisException.of("UnsupportedError", "Reading or writing through a pointer needs an unsafe { } block.")
+            return RbisException.of("UnsafeError", "Reading or writing through a pointer needs an unsafe { } block.")
                     .error.hint("Raw memory is kept inside unsafe blocks so the rest of the program stays safe.").raise();
         }
-        return RbisException.of("UnsupportedError", "Raw memory access (" + Values.str(p) + ") needs a native target; "
-                + "the rbis interpreter runs on the JVM and can't touch hardware addresses.").error
-                .hint("rbis check still validates this code. Native targets are on the RBIScript roadmap.").raise();
+        return RbisException.type("Only a pointer can be read or written with *, not " + Values.typeName(p) + " (" + Values.repr(p) + ").");
     }
 
     private Object fallback(Node fb, Env env, RError err) {
@@ -885,12 +985,53 @@ public final class Interpreter {
             case Member m -> {
                 Object obj = m.obj() instanceof SelfRef ? eval(m.obj(), env) : eval(m.obj(), env);
                 Methods.setMember(this, obj, m.name(), value, env);
+                rules.changed(this, "." + m.name());
             }
-            case Index ix -> Methods.setIndex(this, eval(ix.obj(), env), eval(ix.index(), env), value);
-            case Deref d -> throw pointerError(eval(d.e(), env));
+            case Index ix -> {
+                Object key = eval(ix.index(), env);
+                Methods.setIndex(this, eval(ix.obj(), env), key, value);
+                if (key instanceof String || key instanceof Sym) rules.changed(this, "." + Values.str(key));
+            }
+            case Deref d -> {
+                Object p = eval(d.e(), env);
+                if (!(p instanceof RPointer rp) || !inUnsafe()) throw pointerError(p);
+                Ffi.write(rp, rp.type(), value);
+            }
             default -> throw RbisException.type("Can't assign to that.");
         }
         return value;
+    }
+
+    /** A dialect that ships with rbis, written in RBIScript (src/main/resources/rbis/file). Loaded the first time. */
+    public RDialect builtinDialect(String file, String name, String shown) {
+        String key = "dialect:" + name;
+        if (extras.get(key) instanceof RDialect d) return d;
+        String text;
+        try (var s = Interpreter.class.getResourceAsStream("/rbis/" + file)) {
+            if (s == null) throw RbisException.of("ImportError", "The built-in dialect " + file + " is missing from rbis.jar.");
+            text = new String(s.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw RbisException.of("ImportError", "Can't read the built-in dialect " + file + ": " + e.getMessage());
+        }
+        Source src = new Source(file, null, text);
+        Env modEnv = new Env(globals);
+        runIn(Parser.parse(src), modEnv, "<built-in " + file + ">", src);
+        RDialect d = (RDialect) modEnv.find(name).value;
+        d.shown = shown;
+        extras.put(key, d);
+        return d;
+    }
+
+    private RBlock quoted(QuotedBlock qb, Env env) {
+        List<Object> items = new ArrayList<>(qb.items().size());
+        for (Node item : qb.items()) {
+            items.add(switch (item) {
+                case WordLit w -> Sym.of(w.name());
+                case QuotedBlock inner -> quoted(inner, env);
+                default -> eval(item, env);
+            });
+        }
+        return new RBlock(items, qb.lines(), qb.cols(), source());
     }
 
     public void setVariable(String name, Object value, Env env) {
@@ -910,8 +1051,12 @@ public final class Interpreter {
                 Types.check(this, value, b.type, env, "'" + name + "'");
             }
             if (b.sysfs != null) Bindings.writeSysfs(b, value);
+            b.previous = b.value;
+            b.hasPrevious = true;
             b.value = value;
+            if (b.persist != null) b.persist.changed();
             if (b.hook != null) runHook(b.hookParam, b.hook, b.hookEnv, value, null);
+            rules.changed(this, name);
             return;
         }
         RObject holder = env.fieldHolder(name);
@@ -1078,6 +1223,23 @@ public final class Interpreter {
     /** Calls a script function: binds arguments to parameters, checks types, runs defers. */
     public Object callFunction(RFunction f, CallArgs a) {
         Gil.checkpoint();
+        if (f.caps != null && f.caps != Caps.current()) { // keep the limits it was made with, on top of these
+            List<Caps.Set> both = new ArrayList<>(f.caps);
+            List<Caps.Set> here = Caps.current();
+            if (here != null) for (Caps.Set s : here) if (!both.contains(s)) both.add(s);
+            List<Caps.Set> merged = List.copyOf(both);
+            RFunction plain = f;
+            return Caps.with(merged, () -> callFunctionLimited(plain, a));
+        }
+        return callFunctionLimited(f, a);
+    }
+
+    private Object callFunctionLimited(RFunction f, CallArgs a) {
+        if (f.self != null && f.self.cls.kind.equals("grain")) return Grains.call(this, f, a, () -> callPlain(f, a));
+        return callPlain(f, a);
+    }
+
+    private Object callPlain(RFunction f, CallArgs a) {
         Env env = new Env(f.closure, f.self, f.owner != null ? f.owner : null);
         if (f.self != null) env.define("self", f.self, false);
         else if (f.tableSelf != null) env.define("self", f.tableSelf, false);
@@ -1085,6 +1247,7 @@ public final class Interpreter {
         boolean lenient = f.name.startsWith("<");
         bindParams(f, a, env, lenient);
         Frame frame = new Frame(f.name, f.source);
+        if (f.unsafeBody) frame.unsafe = 1; // a lambda written inside unsafe { } is unsafe too, like Rust's closures
         Deque<Frame> frames = FRAMES.get();
         if (frames.size() > MAX_DEPTH) {
             throw RbisException.of("Error", "Too many nested calls (over " + MAX_DEPTH + ").").error
@@ -1203,6 +1366,14 @@ public final class Interpreter {
 
     /** Makes an object: fields get their starting values, named arguments fill fields, then init runs. */
     public Object instantiate(RClass cls, CallArgs a) {
+        if (cls.kind.equals("grain")) {
+            throw RbisException.of("TypeError", cls.name + " is a grain, so there's one per id: use " + cls.name + ".get(id).").error
+                    .hint(cls.name + ".get(\"maddie\") gives the same " + cls.name + " every time for that id.").raise();
+        }
+        return instantiate(cls, a, true);
+    }
+
+    Object instantiate(RClass cls, CallArgs a, boolean grainOk) {
         if (cls.kind.equals("interface")) throw RbisException.type("Can't make an object of interface " + cls.name + ".");
         RObject obj = new RObject(cls);
         Env fieldEnv = new Env(cls.env, obj, cls);
@@ -1333,9 +1504,11 @@ public final class Interpreter {
         pendingTimers.incrementAndGet();
         timer.onCancel = pendingTimers::decrementAndGet;
         Source src = source();
+        List<Caps.Set> limits = Caps.current(); // a timer keeps the limits of the code that set it
         timer.future = scheduler().schedule(() -> {
             if (!timer.claim()) return; // cancelled just now
             Thread.ofVirtual().start(() -> {
+                Caps.set(limits); // this thread was started by the timer thread, so it gets them here
                 Gil.acquire();
                 CURRENT.set(this);
                 FRAMES.get().push(new Frame(label, src));
@@ -1479,7 +1652,7 @@ public final class Interpreter {
         if (cached != null) return cached;
         String text;
         try {
-            text = Files.readString(p, StandardCharsets.UTF_8);
+            text = Disk.readString(p, StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw RbisException.of("ImportError", "Can't read " + p + ": " + e.getMessage());
         }
@@ -1505,5 +1678,27 @@ public final class Interpreter {
 
     public void shutdown() {
         if (scheduler != null) scheduler.shutdownNow();
+        if (extras.containsKey("grains")) {
+            try {
+                Grains.saveAll(this);
+            } catch (RbisException e) {
+                err.println(colour("#ec7a98", e.error.message));
+            }
+        }
+        if (state != null) {
+            try {
+                state.save(); // @persist values changed inside lists and tables are kept too
+            } catch (RbisException e) {
+                err.println(colour("#ec7a98", e.error.message));
+            }
+        }
+    }
+
+    private State state;
+
+    /** This script's saved values (@persist and sys.state). */
+    public synchronized State state() {
+        if (state == null) state = new State(this);
+        return state;
     }
 }

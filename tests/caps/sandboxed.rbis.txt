@@ -1,0 +1,18 @@
+// Not named .rbis, so rbis test leaves it alone. Run by tests/caps/run.sh with --allow-read=<this folder> --allow-run=echo: the command line's limits.
+fn tryit(label: String, f) {
+    try { print(label, "->", f()) } catch (CapabilityError e) { print(label, "-> no") }
+}
+let here = p"{sys.args[0]}"
+tryit("read this folder", () => fs.exists(here / "sandboxed.rbis.txt"))
+tryit("read elsewhere", () => fs.exists(here / ".." / "lang"))
+tryit("write", () => { fs.write(here / "nope.txt", "x"); "wrote" })
+tryit("echo", () => `echo hi`.out.trim())
+tryit("other program", () => `ls`.out)
+tryit("env", () => $PATH)
+tryit("web", () => http.get("https://example.com").status)
+with caps(read: :all, run: :all) {           // a block can't widen the command line's limits
+    tryit("with caps can't widen", () => fs.exists(here / ".." / "lang"))
+}
+events.on(:ping) { |x| tryit("an event handler", () => `ls`.out) }
+events.send(:ping, 1)
+sleep(100.ms)

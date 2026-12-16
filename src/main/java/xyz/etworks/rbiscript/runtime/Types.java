@@ -193,9 +193,11 @@ public final class Types {
             case "map", "table", "dict", "object" -> "map";
             case "any", "dynamic" -> "any";
             case "void", "unit", "null", "nil" -> "void";
-            case "symbol", "sym" -> "symbol";
+            case "symbol", "sym", "word" -> "symbol";
+            case "block" -> "block";
+            case "cap", "capability" -> "cap";
             case "path" -> "path";
-            case "fn", "func", "function", "callable" -> "fn";
+            case "fn", "func", "function", "callable", "code" -> "fn";
             case "tuple" -> "tuple";
             case "range" -> "range";
             case "task" -> "task";
@@ -339,6 +341,16 @@ public final class Types {
             case "symbol" -> {
                 return v instanceof Sym;
             }
+            case "block" -> {
+                return v instanceof RBlock;
+            }
+            case "cap" -> { // cap<Read, "/var/health">, cap<Write>, cap<Run, "git">, cap<Net, "api.github.com">
+                if (!(v instanceof Cap c)) return false;
+                if (n.args().isEmpty()) return true;
+                String kind = n.args().get(0) instanceof TypeRef.Named k ? k.name() : String.valueOf(n.args().get(0));
+                Object what = n.args().size() > 1 && n.args().get(1) instanceof TypeRef.Literal l ? l.value() : null;
+                return c.covers(kind, what);
+            }
             case "path" -> {
                 return v instanceof RPath;
             }
@@ -471,6 +483,7 @@ public final class Types {
 
     public static Object cast(Interpreter in, Object v, TypeRef t, Env env, boolean unsafe) {
         if (t instanceof TypeRef.Pointer p) {
+            if (v instanceof RPointer q) return new RPointer(q.address(), p.inner().toString(), p.mutable()); // p as *mut u32
             if (!(v instanceof Long addr)) throw RbisException.type("Only a whole-number address can become a pointer.");
             return new RPointer(addr, p.inner().toString(), p.mutable());
         }

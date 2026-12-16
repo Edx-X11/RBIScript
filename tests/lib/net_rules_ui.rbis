@@ -1,0 +1,32 @@
+// The built-in dialects: net.rules (nftables and ufw) and ui (view pieces).
+let fw = net.rules #[
+    allow ping
+    allow 22 from lan
+    allow 80 443
+    allow udp 27015 .. 27030          // Steam
+    allow 8080 from "192.168.1.20"
+    deny all
+]
+print(fw.nft)
+for c in fw.ufw { print(c) }
+let wifi = true
+ui.render #[
+    title "RBI settings"
+    text "Glasgow, 7 °C" sky
+    row [
+        button "Save" { print("saved") }
+        button "Cancel" { }
+    ]
+    toggle "Wi-Fi" (wifi) { |on| print(on) }
+    progress 0.6
+    divider
+]
+print(ui.phrases())
+try { net.rules #[ allow 70000 ] } catch (ValueError e) { print(e.message) }
+try { net.rules #[ allow icmp 5 ] } catch (ValueError e) { print(e.message) }
+try { net.rules #[ allow 22 from wan ] } catch (ValueError e) { print(e.message) }
+try { net.rules #[ open 22 ] } catch (DialectError e) { print(e.message) }
+print(net.rules(#[allow 1..9 deny 23]).nft.lines().filter(l => l.contains("dport")))
+let open = net.rules #[allow 22]
+print(open.policy, open.ping, open.rules.len(), open.ufw[1])
+print(ui.build(#[title "x" spacer]).children.len())

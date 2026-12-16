@@ -30,6 +30,11 @@ public final class Main {
               rbis - [ARGS...]           run a script read from stdin
               rbis lsp                   the language server editors talk to (completion, errors, hover)
               rbis service ...           install a script's service blocks as real services (rbis service help)
+              rbis new NAME [-t KIND]    start a project: tool (default), service, app or setup
+              rbis watch FILE [ARGS...]  run a script, and again every time you save
+              rbis explain WORD          what an error, keyword or module means (rbis explain ShellError)
+              rbis doctor                check that Java, PATH, packages and the rest are set up
+              rbis build FILE            compile a bare-metal program (a kernel) to machine code; --help for more
               rbis check FILE...         check files for mistakes without running them
               rbis test [PATH...]        run tests: test blocks, @test functions and .out/.err files
               rbis ast FILE              show how a file is read (for debugging the language)
@@ -39,6 +44,11 @@ public final class Main {
             options:
               --no-color                 plain output (also NO_COLOR=1 or when output isn't a terminal)
               --dry-run                  print $ commands and package installs instead of running them (RBIS_DRY_RUN=1)
+              --sandbox                  let the script touch nothing: no files, commands, network or environment
+              --allow-read[=paths]       ...except reading these folders (all of them without =), and likewise
+              --allow-write[=paths]        --allow-write, --allow-run[=programs], --allow-net[=hosts] and
+              --allow-env[=names]          --allow-env; any --allow-... also means --sandbox for the rest
+              --allow-native             ...and C functions (extern) and raw memory, which could step around the rest
 
             docs: https://script.etworks.xyz   ·   source: https://github.com/Edx-X11/RBIScript
             """;
@@ -79,6 +89,8 @@ public final class Main {
         List<String> rest = new ArrayList<>();
         boolean dryRun = false;
         String service = null, log = null;
+        boolean sandbox = false;
+        java.util.Map<String, String> allow = new java.util.HashMap<>();
         for (int i = 0; i < args.size(); i++) {
             String a = args.get(i);
             if (rest.isEmpty() && (a.equals("--no-color") || a.equals("--no-colour"))) color = false;
@@ -86,7 +98,26 @@ public final class Main {
             else if (rest.isEmpty() && a.equals("--dry-run")) dryRun = true;
             else if (rest.isEmpty() && a.equals("--service") && i + 1 < args.size()) service = args.get(++i);
             else if (rest.isEmpty() && a.equals("--log") && i + 1 < args.size()) log = args.get(++i);
-            else rest.add(a);
+            else if (rest.isEmpty() && a.equals("--sandbox")) sandbox = true;
+            else if (rest.isEmpty() && a.equals("--allow-native")) {
+                sandbox = true;
+                allow.put("native", "");
+            } else if (rest.isEmpty() && a.matches("--allow-(read|write|run|net|env)(=.*)?")) {
+                sandbox = true;
+                String kind = a.substring(8, a.contains("=") ? a.indexOf('=') : a.length());
+                allow.put(kind, a.contains("=") ? a.substring(a.indexOf('=') + 1) : "");
+                if (a.endsWith("=")) allow.put(kind, null); // --allow-read= : nothing after all
+            } else rest.add(a);
+        }
+        if (sandbox) { // rbis --sandbox / --allow-...: limits for the whole program, every thread
+            xyz.etworks.rbiscript.runtime.Caps.limitProcess(new xyz.etworks.rbiscript.runtime.Caps.Set(
+                    xyz.etworks.rbiscript.runtime.Caps.cliPaths(allow.get("read")),
+                    xyz.etworks.rbiscript.runtime.Caps.cliPaths(allow.get("write")),
+                    xyz.etworks.rbiscript.runtime.Caps.cliNames(allow.get("run")),
+                    xyz.etworks.rbiscript.runtime.Caps.cliNames(allow.get("net")),
+                    xyz.etworks.rbiscript.runtime.Caps.cliNames(allow.get("env")),
+                    allow.containsKey("native"),
+                    "the command line"));
         }
         PrintStream out = new TerminalStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), outputCharset("stdout.encoding"));
         PrintStream err = new TerminalStream(new java.io.FileOutputStream(java.io.FileDescriptor.err), outputCharset("stderr.encoding"));
@@ -138,6 +169,21 @@ public final class Main {
             }
             case "ast" -> {
                 return ast(rest.subList(1, rest.size()), out, err, color);
+            }
+            case "new" -> {
+                return Tools.newProject(rest.subList(1, rest.size()), out, err, color);
+            }
+            case "watch" -> {
+                return Tools.watch(rest.subList(1, rest.size()), out, err, color);
+            }
+            case "explain" -> {
+                return Tools.explain(rest.subList(1, rest.size()), out, err, color);
+            }
+            case "doctor" -> {
+                return Tools.doctor(out, err, color);
+            }
+            case "build" -> { // bare metal: a kernel for Limine, or a tiny static Linux program
+                return xyz.etworks.rbiscript.bare.Build.main(args.subList(1, args.size()));
             }
             case "-e", "eval" -> {
                 if (rest.size() < 2) {

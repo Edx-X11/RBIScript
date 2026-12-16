@@ -1,0 +1,2 @@
+let xs = [1, 2]
+let ys = select x from x in xs having x > 1

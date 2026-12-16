@@ -24,6 +24,8 @@ public final class Parser {
     private int p;
     /** In if/while/for/match headers a '{' starts the block, never a struct literal or trailing block. */
     private boolean noBlock;
+    /** Inside #[ ... ]: a #[ after a value starts a nested block there, not a call. */
+    private int quotedDepth;
     /** While reading the delay of {@code after d => x}, {@code d =>} is not a lambda. */
     private boolean noArrowLambda;
     /** How many {@code _} placeholders have been read: a call argument with one becomes a lambda ({@code where(_.ok)}). */
@@ -94,11 +96,82 @@ public final class Parser {
                 case "fn" -> {
                     if (peek(1).kind() == Kind.IDENT) return fnDecl(decorators, vis, isStatic);
                 }
-                case "class", "struct", "behavior", "view", "script" -> {
+                case "class", "struct", "behavior", "view", "script", "grain" -> {
                     if (peek(1).kind() == Kind.IDENT) return classDecl(decorators);
                 }
                 case "supervisor" -> {
                     if (peek(1).kind() == Kind.IDENT) return supervisorDecl();
+                }
+                case "with" -> {
+                    if (peek(1).kind() == Kind.IDENT && !peek(1).isOp("=")) {
+                        Token w = next();
+                        Node value = condition();
+                        skipNewlines();
+                        if (!peek().isOp("{")) throw err(peek(), "Expected a block { ... } after with " + "...", "For example: with caps(read: [p\"~/notes\"]) { ... }");
+                        return new With(pos(w), value, block());
+                    }
+                }
+                case "assert" -> { // assert cond [, "message"], also written assert(cond, "message")
+                    if (!peek(1).isOp("=") && !peek(1).isOp(".") && peek(1).kind() != Kind.NEWLINE && peek(1).kind() != Kind.EOF) {
+                        Token kw = next();
+                        Token first = peek();
+                        Node cond = expr();
+                        Token last = t.get(p - 1);
+                        Node message = null;
+                        if (peek().isOp(",")) {
+                            next();
+                            message = expr();
+                        } else if (cond instanceof TupleLit t && t.items().size() == 2 && first.isOp("(")) {
+                            message = t.items().get(1);
+                            cond = t.items().get(0);
+                        }
+                        return new Assert(pos(kw), cond, message, sourceSpan(first, last));
+                    }
+                }
+                case "extern" -> {
+                    if ((peek(1).kind() == Kind.STRING || peek(1).kind() == Kind.RAW_STRING) && peek(2).isWord("fn")) {
+                        Token kw = next();
+                        String lib = next().text();
+                        next(); // fn
+                        String name = ident("the C function's name");
+                        expectOp("(");
+                        List<Param> ps = params(")", null);
+                        for (Param p : ps) {
+                            if (p.type() == null) {
+                                throw err(kw, "extern fn " + name + ": every parameter needs a C type, like (x: f64) or (s: string).",
+                                        "C types: i8-i64, u8-u64, f32, f64, bool, string (char*), pointers (*u8, *mut i32).");
+                            }
+                        }
+                        TypeRef ret = returnType();
+                        return new Extern(pos(kw), lib, name, ps, ret);
+                    }
+                }
+                case "layout" -> {
+                    if (peek(1).kind() == Kind.IDENT && (peek(2).isOp("{") || peek(2).isWord("packed"))) return layoutDecl();
+                }
+                case "platform" -> {
+                    if (peek(1).kind() == Kind.IDENT && (peek(2).isOp("{") || peek(2).isOp("("))) {
+                        Token kw = next();
+                        String name = ident("the platform's name");
+                        List<Arg> args = peek().isOp("(") ? callArgs() : List.of();
+                        for (Arg a : args) {
+                            if (a.name() == null) {
+                                throw err(kw, "A platform's settings are named, like platform " + name + "(read: [p\"~/notes\"]).",
+                                        "Settings: read, write, run, net, env (what the platform itself may touch).");
+                            }
+                        }
+                        skipNewlines();
+                        return new Platform(pos(kw), name, args, block());
+                    }
+                }
+                case "app" -> {
+                    if (peek(1).kind() == Kind.STRING && peek(2).isWord("uses") || peek(1).isWord("uses")) return appRest(next());
+                }
+                case "dialect" -> {
+                    if (peek(1).kind() == Kind.IDENT && (peek(2).isOp("{") || peek(2).kind() == Kind.NEWLINE)) return dialectDecl();
+                }
+                case "rule" -> {
+                    if (peek(1).kind() == Kind.STRING || peek(1).kind() == Kind.RAW_STRING) return ruleDecl();
                 }
                 case "service" -> {
                     if (peek(1).kind() == Kind.IDENT && (peek(2).isOp("(") || peek(2).isOp("{"))) return serviceDecl();
@@ -233,7 +306,7 @@ public final class Parser {
             TypeRef t = type();
             Token n = peek();
             if (n.kind() == Kind.IDENT && !NOT_TYPES.contains(n.text())) return t;
-        } catch (SyntaxError ignored) {
+        } catch (SyntaxError | NumberFormatException ignored) {
             // not a type after all
         }
         p = save;
@@ -807,6 +880,448 @@ public final class Parser {
         return new Service(pos(k), name, args, block());
     }
 
+    private Node ruleDecl() {
+        Token k = next();
+        Token name = next();
+        if (!peek().isWord("when")) {
+            throw err(peek(), "A rule says when it runs: rule " + quoted(name.text()) + " when <condition> { ... }",
+                    "For example: rule \"low health\" when player.hp < 20 { print(\"Find a potion!\") }");
+        }
+        next();
+        Node when = condition();
+        skipNewlines();
+        if (!peek().isOp("{")) throw err(peek(), "Expected the rule's block { ... } after its condition.", null);
+        java.util.Set<String> reads = new java.util.LinkedHashSet<>();
+        namesRead(when, reads);
+        if (reads.isEmpty()) {
+            throw err(k, "This rule's condition doesn't read any variables, so it could never change.",
+                    "Rules run when something they look at changes, like rule \"dark\" when hour >= 21 { ... }");
+        }
+        return new Rule(pos(k), name.text(), when, block(), reads);
+    }
+
+    private static String quoted(String s) {
+        return "\"" + s + "\"";
+    }
+
+    /** The variables and fields an expression looks at (so a rule knows when to check itself again). */
+    public static void namesRead(Object o, java.util.Set<String> out) {
+        if (o instanceof List<?> l) {
+            for (Object x : l) namesRead(x, out);
+            return;
+        }
+        if (!(o instanceof Record r)) return;
+        if (r instanceof Ident id) out.add(id.name());
+        if (r instanceof Member m) out.add("." + m.name());
+        if (r instanceof Lambda) return; // a function inside the condition runs later, with its own names
+        for (java.lang.reflect.RecordComponent c : r.getClass().getRecordComponents()) {
+            try {
+                Object v = c.getAccessor().invoke(r);
+                if (v instanceof Record || v instanceof List<?>) namesRead(v, out);
+            } catch (ReflectiveOperationException e) {
+                // not part of the tree
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------- dialects
+
+    /** {@code #[ ... ]}, after its opening {@code #[} (or a nested {@code [}). */
+    private QuotedBlock quotedBlock(Pos at) {
+        List<Node> items = new ArrayList<>();
+        List<Integer> lines = new ArrayList<>();
+        List<Integer> cols = new ArrayList<>();
+        quotedDepth++;
+        boolean saveBlock = noBlock;
+        noBlock = true;
+        try {
+            while (true) {
+                Token x = peek();
+                if (x.kind() == Kind.NEWLINE || x.isOp(";") || x.isOp(",")) {
+                    next();
+                    continue;
+                }
+                if (x.isOp("]")) {
+                    next();
+                    return new QuotedBlock(at, items, lines, cols);
+                }
+                if (x.kind() == Kind.EOF) {
+                    throw err(x, "This #[ block is never closed.", "Close it with ] (it opened on line " + at.line() + ").");
+                }
+                int line = x.line();
+                Node item;
+                if (x.isOp("[") || x.isOp("#[")) {
+                    next();
+                    item = quotedBlock(pos(x));
+                } else if (x.isOp("(")) {
+                    next();
+                    skipNewlines();
+                    boolean save = noBlock;
+                    noBlock = false;
+                    item = expr();
+                    noBlock = save;
+                    skipNewlines();
+                    expectOp(")");
+                } else if (x.isOp("{")) {
+                    item = lambdaBlock(x); // { ... } or { |on| ... }: code to run later
+                } else if (x.isOp("-") && (peek(1).kind() == Kind.INT || peek(1).kind() == Kind.FLOAT
+                        || peek(1).kind() == Kind.DECIMAL) && !peek(1).spaceBefore()) {
+                    item = unary(); // -5, -2.5.sec
+                } else if (x.kind() == Kind.IDENT) {
+                    next();
+                    item = switch (x.text()) {
+                        case "true" -> new Lit(pos(x), Boolean.TRUE);
+                        case "false" -> new Lit(pos(x), Boolean.FALSE);
+                        case "null", "nil" -> new Lit(pos(x), null);
+                        default -> new WordLit(pos(x), x.text());
+                    };
+                    if (peek().isOp(".") && !peek().spaceBefore()) {
+                        throw err(peek(), "Inside #[ ], " + x.text() + " is just a word, so it has no fields.",
+                                "To use a variable's value, put it in brackets: (" + x.text() + "." + peek(1).text() + ")");
+                    }
+                } else if (x.kind() == Kind.OP) {
+                    if (x.isOp(")") || x.isOp("}")) throw err(x, "This " + x.text() + " doesn't close anything in the #[ ] block.", null);
+                    next();
+                    item = new WordLit(pos(x), x.text()); // > = + and friends are words too
+                } else {
+                    item = postfix(); // numbers (5.sec), strings ("{name}"), paths, :symbols, `commands`
+                }
+                items.add(item);
+                lines.add(line);
+                cols.add(x.col());
+            }
+        } finally {
+            quotedDepth--;
+            noBlock = saveBlock;
+        }
+    }
+
+    private Node layoutDecl() {
+        Token kw = next();
+        String name = ident("the layout's name");
+        boolean packed = false;
+        if (peek().isWord("packed")) {
+            next();
+            packed = true;
+        }
+        skipNewlines();
+        Token open = expectOp("{");
+        List<LayoutField> fields = new ArrayList<>();
+        skipMemberSeparators();
+        while (!peek().isOp("}")) {
+            if (peek().kind() == Kind.EOF) throw err(open, "This { is never closed.", null);
+            String f = ident("a field's name");
+            expectOp(":");
+            StringBuilder type = new StringBuilder();
+            if (peek().isOp("*")) {
+                next();
+                type.append('*');
+                if (peek().isWord("mut")) {
+                    next();
+                    type.append("mut ");
+                }
+            }
+            type.append(ident("the field's C type (u8, i32, f64, *u8...)"));
+            int count = 1;
+            if (peek().isOp("[") ) {
+                next();
+                Token n = next();
+                if (n.kind() != Kind.INT) throw err(n, "An array field's length is a whole number: name: u8[16]", null);
+                count = Integer.parseInt(n.text().replace("_", ""));
+                expectOp("]");
+            }
+            List<BitField> bits = new ArrayList<>();
+            if (peek().isOp("{")) {
+                next();
+                skipMemberSeparators();
+                while (!peek().isOp("}")) {
+                    String b = ident("a bit field's name");
+                    expectOp(":");
+                    Token w = next();
+                    if (w.kind() != Kind.INT) throw err(w, "A bit field's width is a number of bits: ready: 1", null);
+                    bits.add(new BitField(b, Integer.parseInt(w.text())));
+                    skipMemberSeparators();
+                }
+                next();
+            }
+            fields.add(new LayoutField(f, type.toString(), count, bits));
+            skipMemberSeparators();
+        }
+        next();
+        if (fields.isEmpty()) throw err(kw, "A layout needs at least one field.", null);
+        return new Layout(pos(kw), name, packed, fields);
+    }
+
+    /** At {@code {name: ...}} or {@code {"key": ...}}: a table literal, not a block (after =>). */
+    private boolean tableAhead() {
+        return peek().isOp("{") && (peek(1).kind() == Kind.IDENT || peek(1).kind() == Kind.STRING) && peek(2).isOp(":");
+    }
+
+    /** The code from {@code from} to {@code to}, as written (for assert messages). */
+    private String sourceSpan(Token from, Token to) {
+        String[] lines = src.text().split("\n", -1);
+        if (from.line() < 1 || from.line() > lines.length) return "";
+        String line = lines[from.line() - 1];
+        int start = Math.max(0, from.col() - 1);
+        int end = line.length();
+        if (to.line() == from.line()) {
+            int len = to.text().length() + (to.kind() == Kind.STRING || to.kind() == Kind.RAW_STRING ? 2 : 0);
+            end = Math.min(line.length(), to.col() - 1 + len);
+        }
+        return start < end ? line.substring(start, end).strip() : line.strip();
+    }
+
+    /** After the word app: ["name"] uses P1, P2 { ... } */
+    private Node appRest(Token kw) {
+        String name = peek().kind() == Kind.STRING ? next().text() : "app";
+        next(); // uses
+        List<Node> platforms = new ArrayList<>();
+        boolean save = noBlock;
+        noBlock = true;
+        platforms.add(postfix());
+        while (peek().isOp(",")) {
+            next();
+            platforms.add(postfix());
+        }
+        noBlock = save;
+        skipNewlines();
+        if (!peek().isOp("{")) throw err(peek(), "Expected the app's block { ... } after its platforms.", null);
+        return new App(pos(kw), name, platforms, block());
+    }
+
+    private Node dialectDecl() {
+        Token k = next();
+        String name = ident("the dialect's name");
+        skipNewlines();
+        Token open = expectOp("{");
+        List<Node> members = new ArrayList<>();
+        List<Phrase> phrases = new ArrayList<>();
+        Node onStart = null, onEnd = null;
+        skipSeparators();
+        while (!peek().isOp("}")) {
+            Token x = peek();
+            if (x.kind() == Kind.EOF) throw err(open, "This { is never closed.", null);
+            if (x.isWord("let") || x.isWord("var") || x.isWord("const")) {
+                members.add(varDecl(List.of(), null));
+            } else if (x.isWord("fn") && peek(1).kind() == Kind.IDENT) {
+                members.add(fnDecl(List.of(), null, false));
+            } else if (x.isWord("on") && (peek(1).isWord("start") || peek(1).isWord("end"))
+                    && (peek(2).isOp("=>") || peek(2).isOp("{"))) {
+                next();
+                boolean start = next().isWord("start");
+                Node body = phraseBody(x);
+                if (start) onStart = body;
+                else onEnd = body;
+            } else {
+                phrases.add(phrase());
+            }
+            skipSeparators();
+        }
+        next();
+        if (phrases.isEmpty()) {
+            throw err(k, "The dialect " + name + " has no phrases, so no block could fit it.",
+                    "Add one, like: greet (who: Word) => print(\"hello\", who)");
+        }
+        return new Dialect(pos(k), name, members, phrases, onStart, onEnd);
+    }
+
+    private Phrase phrase() {
+        Token first = peek();
+        List<PhrasePart> parts = new ArrayList<>();
+        while (!peek().isOp("=>") && !peek().isOp("{")) {
+            Token x = next();
+            if (x.kind() == Kind.NEWLINE || x.kind() == Kind.EOF || x.isOp("}")) {
+                throw err(x, "A phrase needs => and what it does, like: allow (port: Int) => ports.push(port)", null);
+            }
+            if (x.isOp("(")) {
+                String slot = ident("the slot's name");
+                TypeRef type = null;
+                if (peek().isOp(":")) {
+                    next();
+                    type = type();
+                }
+                boolean many = false;
+                if (peek().isOp("...")) {
+                    next();
+                    many = true;
+                }
+                expectOp(")");
+                parts.add(new PhrasePart(null, slot, type, optionalMark(), many));
+            } else if (x.kind() == Kind.IDENT || x.kind() == Kind.STRING || x.kind() == Kind.RAW_STRING || x.kind() == Kind.OP) {
+                if (x.isOp(")") || x.isOp("[") || x.isOp("]")) throw err(x, "Unexpected " + x.describe() + " in this phrase.", null);
+                parts.add(new PhrasePart(x.text(), null, null, optionalMark(), false));
+            } else {
+                throw err(x, "A phrase is made of words and (slot: Type)s, not " + x.describe() + ".",
+                        "Put a word in quotes to match it exactly: \"to\"");
+            }
+        }
+        if (parts.isEmpty()) throw err(first, "This phrase has no words.", null);
+        if (parts.get(0).optional()) throw err(first, "A phrase can't start with an optional part.", null);
+        return new Phrase(pos(first), parts, phraseBody(first));
+    }
+
+    /** word? or (slot)? : the part can be left out. */
+    private boolean optionalMark() {
+        if (peek().isOp("?") && !peek().spaceBefore()) {
+            next();
+            return true;
+        }
+        return false;
+    }
+
+    private Node phraseBody(Token where) {
+        if (peek().isOp("=>")) {
+            next();
+            skipNewlines();
+            // => {count: n} is a table; => { ... } is a block
+            boolean table = peek().isOp("{") && (peek(1).kind() == Kind.IDENT || peek(1).kind() == Kind.STRING)
+                    && peek(2).isOp(":") || peek().isOp("{") && peek(1).isOp("}");
+            return peek().isOp("{") && !table ? block() : expr();
+        }
+        if (peek().isOp("{")) return block();
+        throw err(where, "Expected => or { after this phrase.", null);
+    }
+
+    // ---------------------------------------------------------------------------------------------- queries
+
+    private static final java.util.Set<String> QUERY_WORDS =
+            java.util.Set.of("from", "where", "group", "having", "order", "limit", "offset");
+
+    /** After the word select: is this a query (a from comes before the statement ends)? */
+    private boolean isQueryAhead() {
+        // select = ..., x.select, f(select, ...) use it as a plain name; "select (a + b) from ..." is still a query
+        if (peek().isOp(".") || peek().isOp("=") || peek().isOp(")") || peek().isOp(",")) return false;
+        int depth = 0;
+        for (int j = p; j < t.size(); j++) {
+            Token x = t.get(j);
+            if (x.kind() == Kind.EOF) return false;
+            if (x.isOp("(") || x.isOp("[") || x.isOp("{")) depth++;
+            else if (x.isOp(")") || x.isOp("]") || x.isOp("}")) {
+                if (--depth < 0) return false;
+            } else if (depth == 0 && x.isWord("from")) {
+                return j > p;
+            } else if (depth == 0 && (x.kind() == Kind.NEWLINE || x.isOp(";"))) {
+                int q = j;
+                while (q < t.size() && t.get(q).kind() == Kind.NEWLINE) q++;
+                if (q < t.size() && t.get(q).isWord("from")) return j > p;
+                if (x.isOp(";") || q >= t.size() || !t.get(q).isWord("from")) return false;
+            }
+        }
+        return false;
+    }
+
+    /** Moves past line breaks only when the next line carries on the query. */
+    private boolean queryWord(String w) {
+        int q = p;
+        while (q < t.size() && t.get(q).kind() == Kind.NEWLINE) q++;
+        if (q < t.size() && t.get(q).isWord(w)) {
+            p = q;
+            return true;
+        }
+        return false;
+    }
+
+    private Node query(Pos at) {
+        boolean distinct = false;
+        if (peek().isWord("distinct") && peek(1).kind() != Kind.NEWLINE && !peek(1).isWord("from")) {
+            next();
+            distinct = true;
+        }
+        List<Column> columns = new ArrayList<>();
+        boolean save = noBlock;
+        noBlock = true;
+        try {
+            do {
+                skipNewlines();
+                String name = null;
+                if (peek().kind() == Kind.IDENT && peek(1).isOp(":") && !QUERY_WORDS.contains(peek().text())) {
+                    name = next().text();
+                    next();
+                }
+                Node e = expr();
+                columns.add(new Column(name != null ? name : columnName(e, columns.size()), e, name != null));
+            } while (peek().isOp(",") && next() != null);
+            if (!queryWord("from")) {
+                throw err(peek(), "Expected from after the columns: select ... from x in list",
+                        "For example: select p.name from p in people where p.age >= 18");
+            }
+            next();
+            List<String> vars = new ArrayList<>();
+            vars.add(ident("the name for each row (from p in people)"));
+            while (peek().isOp(",")) {
+                next();
+                vars.add(ident("a second name"));
+            }
+            if (!peek().isWord("in")) {
+                throw err(peek(), "Expected in: from " + vars.get(0) + " in <list>",
+                        "The name before in stands for one row at a time.");
+            }
+            next();
+            Node source = expr();
+            Node where = null, groupBy = null, having = null, limit = null, offset = null;
+            String into = null;
+            List<OrderKey> order = new ArrayList<>();
+            if (queryWord("where")) {
+                next();
+                where = expr();
+            }
+            if (queryWord("group")) {
+                Token g = next();
+                if (!peek().isWord("by")) throw err(peek(), "Expected by: group by <key> into <name>", null);
+                next();
+                groupBy = expr();
+                if (!peek().isWord("into")) {
+                    throw err(g, "Name the groups: group by " + "<key> into g",
+                            "Then the columns, having and order by can use g.key, g.items and g.count.");
+                }
+                next();
+                into = ident("a name for each group");
+                if (queryWord("having")) {
+                    next();
+                    having = expr();
+                }
+            } else if (queryWord("having")) {
+                throw err(peek(), "having filters groups, so it comes after group by ... into ...",
+                        "To filter rows, use where.");
+            }
+            if (queryWord("order")) {
+                next();
+                if (!peek().isWord("by")) throw err(peek(), "Expected by: order by <key> [desc]", null);
+                next();
+                do {
+                    skipNewlines();
+                    Node key = expr();
+                    boolean desc = false;
+                    if (peek().isWord("desc") || peek().isWord("descending")) {
+                        next();
+                        desc = true;
+                    } else if (peek().isWord("asc") || peek().isWord("ascending")) {
+                        next();
+                    }
+                    order.add(new OrderKey(key, desc));
+                } while (peek().isOp(",") && next() != null);
+            }
+            if (queryWord("limit")) {
+                next();
+                limit = expr();
+            }
+            if (queryWord("offset")) {
+                next();
+                offset = expr();
+            }
+            return new Query(at, distinct, columns, vars, source, where, groupBy, into, having, order, limit, offset);
+        } finally {
+            noBlock = save;
+        }
+    }
+
+    /** select p.name, p.age makes rows {name:, age:}; other expressions are col1, col2, ... */
+    private static String columnName(Node e, int index) {
+        if (e instanceof Member m) return m.name();
+        if (e instanceof Ident id) return id.name();
+        return "col" + (index + 1);
+    }
+
     private Node supervisorDecl() {
         Token k = next();
         String name = ident("the supervisor's name");
@@ -1203,6 +1718,9 @@ public final class Parser {
                 if (peek().isOp("{") && !noBlock && peek(1).isOp("|")) {
                     e = new Call(pos(nameTok), e, List.of(), trailingBlock(false));
                 }
+            } else if (k.isOp("#[") && quotedDepth == 0) { // net.rules #[ ... ]: call with the block
+                Token open = next();
+                e = new Call(e.pos(), e, List.of(new Arg(null, quotedBlock(pos(open)), false)), null);
             } else if (k.isOp("[") && !k.spaceBefore()) {
                 e = indexOrSlice(e, false);
             } else if (k.isOp("?") && peek(1).isOp("[") && !peek(1).spaceBefore()) {
@@ -1390,6 +1908,9 @@ public final class Parser {
 
     private Node primaryOp(Token k, Pos at) {
         switch (k.text()) {
+            case "#[" -> {
+                return quotedBlock(at);
+            }
             case "(" -> {
                 p--;
                 if (isArrowLambdaAhead()) return arrowLambda();
@@ -1451,6 +1972,27 @@ public final class Parser {
             case "match" -> {
                 return matchExpr(at);
             }
+            case "select" -> {
+                if (isQueryAhead()) return query(at);
+            }
+            case "app" -> { // let r = app "name" uses P { ... }
+                if (peek().kind() == Kind.STRING && peek(1).isWord("uses") || peek().isWord("uses")) return appRest(k);
+            }
+            case "pre" -> {
+                if (peek().isOp("(") && peek(1).kind() == Kind.IDENT && (peek(2).isOp(")") || peek(2).isOp(","))) {
+                    next();
+                    String name = next().text();
+                    Node otherwise = null;
+                    if (peek().isOp(",")) {
+                        next();
+                        skipNewlines();
+                        otherwise = expr();
+                    }
+                    skipNewlines();
+                    expectOp(")");
+                    return new Pre(at, name, otherwise);
+                }
+            }
             case "after" -> {
                 boolean save = noArrowLambda;
                 noArrowLambda = true;
@@ -1508,7 +2050,7 @@ public final class Parser {
         if (peek().isOp("=>") && !noArrowLambda) { // x => x * 2
             next();
             skipNewlines();
-            Node body = peek().isOp("{") ? block() : expr();
+            Node body = peek().isOp("{") && !tableAhead() ? block() : expr(); // => {name: x} is a table
             return new Lambda(at, "<lambda>", List.of(new Param(w, null, null, false, false)), null, body);
         }
         if (Character.isUpperCase(w.charAt(0)) && peek().isOp("{") && !noBlock && isStructLiteralAhead()) {
@@ -1588,7 +2130,7 @@ public final class Parser {
         List<Param> ps = params(")", null);
         expectOp("=>");
         skipNewlines();
-        Node body = peek().isOp("{") ? block() : expr();
+        Node body = peek().isOp("{") && !tableAhead() ? block() : expr(); // => {name: x} is a table
         return new Lambda(pos(open), "<lambda>", ps, null, body);
     }
 
@@ -1738,7 +2280,7 @@ public final class Parser {
             }
             expectOp("=>");
             skipNewlines();
-            Node body = peek().isOp("{") ? block() : expr();
+            Node body = peek().isOp("{") && !tableAhead() ? block() : expr(); // => {name: x} is a table
             arms.add(new MatchArm(pat, guard, body));
             skipMemberSeparators();
         }
@@ -1891,12 +2433,25 @@ public final class Parser {
         return v;
     }
 
+    /** 42, 0xb8000, 0b1010, 0o755, 1_000 as a whole number (for literal types). */
+    private long intLiteral(Token k) {
+        String t = k.text().replace("_", "").toLowerCase(java.util.Locale.ROOT);
+        try {
+            if (t.startsWith("0x")) return Long.parseUnsignedLong(t.substring(2), 16);
+            if (t.startsWith("0b")) return Long.parseUnsignedLong(t.substring(2), 2);
+            if (t.startsWith("0o")) return Long.parseUnsignedLong(t.substring(2), 8);
+            return Long.parseLong(t);
+        } catch (NumberFormatException e) {
+            throw err(k, "'" + k.text() + "' is too big for a whole number.", null);
+        }
+    }
+
     private TypeRef typePrimary() {
         Token k = next();
         TypeRef base;
         switch (k.kind()) {
             case STRING, RAW_STRING -> base = new TypeRef.Literal(unescape(k.text()), "\"" + k.text() + "\"");
-            case INT -> base = new TypeRef.Literal(Long.parseLong(k.text()), k.text());
+            case INT -> base = new TypeRef.Literal(intLiteral(k), k.text());
             case SYMBOL -> base = new TypeRef.Literal(xyz.etworks.rbiscript.runtime.Sym.of(k.text()), ":" + k.text());
             case OP -> {
                 if (k.isOp("*")) {

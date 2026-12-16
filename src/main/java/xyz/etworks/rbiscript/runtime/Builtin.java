@@ -129,6 +129,7 @@ final class Builtin {
                     java.nio.file.Path p = Fs.path(in, a.get(0));
                     Object h = a.named("height", null);
                     double scale = a.named("scale", 1L) instanceof Number n ? n.doubleValue() : 1.0;
+                    Caps.write(p);
                     try {
                         int[] size = Gfx.snapshot(in.renderView(o), p.toFile(), (int) a.integer(1, "width", 420),
                                 h == null ? null : (int) Types.toLong(h), Gfx.Theme.of(a.named("theme", null)), Math.max(0.5, Math.min(4, scale)));
@@ -357,7 +358,7 @@ final class Builtin {
 
     private static Object number(Interpreter in, Object n, String name) {
         String alias = Quantity.ALIASES.get(name);
-        if (Quantity.TIME.containsKey(name) || alias != null) {
+        if (Quantity.TIME.containsKey(name) || Quantity.DATA.containsKey(name) || alias != null) {
             String unit = alias != null ? alias : name;
             return n instanceof Long l ? new Quantity(l, unit, true) : new Quantity(Values.toDouble(n), unit, false);
         }
@@ -410,11 +411,11 @@ final class Builtin {
     }
 
     private static Object quantity(Interpreter in, Quantity q, String name) {
-        if (Quantity.TIME.containsKey(name) && q.isTime()) return q.to(name);
+        if (Quantity.family(name) != null && Quantity.family(name) == Quantity.family(q.unit())) return q.to(name);
         return switch (name) {
             case "value", "number" -> q.number();
             case "unit" -> q.unit();
-            case "to" -> fn("to", a -> q.to(Values.str(a.get(0))));
+            case "to" -> fn("to", a -> q.to(a.get(0) instanceof Sym s ? s.name : Values.str(a.get(0)))); // .to(:sec) or .to("sec")
             case "ms_total", "millis" -> q.millis();
             case "seconds_total", "secs" -> q.seconds();
             case "abs" -> fn("abs", a -> new Quantity(Math.abs(q.value()), q.unit(), q.whole()));
@@ -594,6 +595,17 @@ final class Builtin {
                 List<Object> out = new ArrayList<>(l);
                 Collections.reverse(out);
                 return out;
+            });
+            case "decode" -> fn("decode", a -> { // [82, 66, 73].decode() == "RBI": bytes (0-255) as UTF-8 text
+                byte[] b = new byte[l.size()];
+                for (int i = 0; i < b.length; i++) {
+                    long v = Types.toLong(l.get(i));
+                    if (v < 0 || v > 255) throw RbisException.value("decode() takes bytes (0 to 255), and item " + i + " is " + v + ".");
+                    b[i] = (byte) v;
+                }
+                int end = b.length;
+                if (!a.flag("keep_nul", false)) for (int i = 0; i < b.length; i++) if (b[i] == 0) { end = i; break; } // C strings stop at NUL
+                return new String(b, 0, end, StandardCharsets.UTF_8);
             });
             case "join" -> fn("join", a -> {
                 String sep = a.size() > 0 ? a.str(0) : "";
@@ -842,12 +854,12 @@ final class Builtin {
             }
             case "parent" -> p.getParent() == null ? rp : new RPath(p.getParent());
             case "str", "text_path" -> p.toString();
-            case "exists" -> fn(name, a -> Files.exists(p));
-            case "is_dir" -> fn(name, a -> Files.isDirectory(p));
-            case "is_file" -> fn(name, a -> Files.isRegularFile(p));
+            case "exists" -> fn(name, a -> Disk.exists(p));
+            case "is_dir" -> fn(name, a -> Disk.isDirectory(p));
+            case "is_file" -> fn(name, a -> Disk.isRegularFile(p));
             case "size" -> fn(name, a -> {
                 try {
-                    return new Quantity(Files.size(p), "bytes", true);
+                    return new Quantity(Disk.size(p), "bytes", true);
                 } catch (IOException e) {
                     throw Methods.io(p, e);
                 }
@@ -869,8 +881,8 @@ final class Builtin {
             });
             case "mkdir" -> fn(name, a -> {
                 try {
-                    if (a.flag("parents", true)) Files.createDirectories(p);
-                    else Files.createDirectory(p);
+                    if (a.flag("parents", true)) Disk.createDirectories(p);
+                    else Disk.createDirectory(p);
                 } catch (IOException e) {
                     throw Methods.io(p, e);
                 }
@@ -888,7 +900,7 @@ final class Builtin {
             case "copy_to" -> fn(name, a -> {
                 try {
                     Path dest = Fs.path(in, a.get(0));
-                    Files.copy(p, dest, StandardCopyOption.REPLACE_EXISTING);
+                    Disk.copy(p, dest, StandardCopyOption.REPLACE_EXISTING);
                     return new RPath(dest);
                 } catch (IOException e) {
                     throw Methods.io(p, e);
@@ -897,7 +909,7 @@ final class Builtin {
             case "move_to", "rename" -> fn(name, a -> {
                 try {
                     Path dest = Fs.path(in, a.get(0));
-                    Files.move(p, dest, StandardCopyOption.REPLACE_EXISTING);
+                    Disk.move(p, dest, StandardCopyOption.REPLACE_EXISTING);
                     return new RPath(dest);
                 } catch (IOException e) {
                     throw Methods.io(p, e);
@@ -905,8 +917,8 @@ final class Builtin {
             });
             case "touch" -> fn(name, a -> {
                 try {
-                    if (Files.exists(p)) Files.setLastModifiedTime(p, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis()));
-                    else Files.write(p, new byte[0], StandardOpenOption.CREATE);
+                    if (Disk.exists(p)) Disk.setLastModifiedTime(p, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis()));
+                    else Disk.write(p, new byte[0], StandardOpenOption.CREATE);
                 } catch (IOException e) {
                     throw Methods.io(p, e);
                 }

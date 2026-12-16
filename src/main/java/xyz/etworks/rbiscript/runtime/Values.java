@@ -40,6 +40,14 @@ public final class Values {
         if (v instanceof List<?>) return "List";
         if (v instanceof Tuple) return "Tuple";
         if (v instanceof RTable) return "Table";
+        if (v instanceof RBlock) return "Block";
+        if (v instanceof Caps.Set) return "Caps";
+        if (v instanceof Cap) return "Cap";
+        if (v instanceof RLayout) return "Layout";
+        if (v instanceof RLayout.View lv) return lv.layout().name;
+        if (v instanceof Platforms.RPlatform) return "Platform";
+        if (v instanceof xyz.etworks.rbiscript.lib.Environments.Spec) return "Environment";
+        if (v instanceof RDialect) return "Dialect";
         if (v instanceof RRange) return "Range";
         if (v instanceof RPath) return "Path";
         if (v instanceof Quantity q) return (q.whole() ? "Int" : "Float") + "<" + q.unit() + ">";
@@ -82,6 +90,10 @@ public final class Values {
             for (Object o : l) j.add(o == l ? "[...]" : repr(o));
             return j.toString();
         }
+        if (v instanceof RBlock b) return b.toString();
+        if (v instanceof Caps.Set c) return "caps(" + c + ")";
+        if (v instanceof Cap c) return c.toString();
+        if (v instanceof xyz.etworks.rbiscript.lib.Environments.Spec e) return e.toString();
         if (v instanceof Tuple t) {
             StringJoiner j = new StringJoiner(", ", "(", t.items().size() == 1 ? ",)" : ")");
             for (Object o : t.items()) j.add(repr(o));
@@ -176,7 +188,7 @@ public final class Values {
         if (a instanceof List<?> x && b instanceof List<?> y) return deepEquals(x, y);
         if (a instanceof Tuple x && b instanceof Tuple y) return deepEquals(x.items(), y.items());
         if (a instanceof Quantity x && b instanceof Quantity y) {
-            if (x.isTime() && y.isTime()) return x.seconds() == y.seconds();
+            if (x.sameKind(y)) return x.base() == y.base();
             return x.unit().equals(y.unit()) && x.value() == y.value();
         }
         if (a instanceof RObject x && b instanceof RObject y) {
@@ -211,7 +223,7 @@ public final class Values {
         }
         if (a instanceof String x && b instanceof String y) return x.compareTo(y);
         if (a instanceof Quantity x && b instanceof Quantity y) {
-            if (x.isTime() && y.isTime()) return Double.compare(x.seconds(), y.seconds());
+            if (x.sameKind(y)) return Double.compare(x.base(), y.base());
             if (!x.unit().equals(y.unit())) {
                 throw RbisException.type("Can't compare " + x.unit() + " with " + y.unit() + ".");
             }

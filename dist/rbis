@@ -9,4 +9,4 @@ if ! command -v java >/dev/null 2>&1; then
 fi
 # A big thread stack for deep recursion; RBIS_JAVA_OPTS adds your own options.
 # shellcheck disable=SC2086
-exec java -Xss64m $RBIS_JAVA_OPTS -jar "$JAR" "$@"
+exec java -Xss64m --enable-native-access=ALL-UNNAMED $RBIS_JAVA_OPTS -jar "$JAR" "$@"

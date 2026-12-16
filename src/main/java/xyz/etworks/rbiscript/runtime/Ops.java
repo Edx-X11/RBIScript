@@ -41,6 +41,14 @@ public final class Ops {
     }
 
     public static Object binary(Interpreter in, String op, Object a, Object b) {
+        if (a instanceof RPointer p && (op.equals("+") || op.equals("-")) && b instanceof Long n) { // p + 1: the next item
+            long step = Ffi.sizeOf(p.type());
+            return new RPointer(p.address() + (op.equals("+") ? n : -n) * step, p.type(), p.mutable());
+        }
+        if (a instanceof RPointer p && op.equals("-") && b instanceof RPointer q) return (p.address() - q.address()) / Ffi.sizeOf(p.type());
+        if (a instanceof RPointer p && b instanceof RPointer q && (op.equals("==") || op.equals("!="))) {
+            return op.equals("==") == (p.address() == q.address());
+        }
         switch (op) {
             case "==" -> {
                 return Values.equal(a, b);
@@ -207,7 +215,7 @@ public final class Ops {
             if (op.equals("+") || op.equals("-")) {
                 Quantity yy = y;
                 if (!x.unit().equals(y.unit())) {
-                    if (x.isTime() && y.isTime()) yy = y.to(x.unit());
+                    if (x.sameKind(y)) yy = y.to(x.unit());
                     else throw RbisException.type("Can't " + (op.equals("+") ? "add" : "subtract") + " <" + y.unit() + "> "
                             + (op.equals("+") ? "to" : "from") + " <" + x.unit() + ">.");
                 }
@@ -215,8 +223,8 @@ public final class Ops {
                 return new Quantity(v, x.unit(), x.whole() && yy.whole() && v == Math.rint(v));
             }
             if (op.equals("/")) {
-                if (x.unit().equals(y.unit()) || (x.isTime() && y.isTime())) {
-                    double ratio = x.isTime() ? x.seconds() / y.seconds() : x.value() / y.value();
+                if (x.sameKind(y)) {
+                    double ratio = x.base() / y.base();
                     return ratio;
                 }
             }

@@ -1,0 +1,46 @@
+#!/usr/sbin/nft -f
+# made by RBIScript net.rules
+flush ruleset
+
+table inet rbis {
+    chain input {
+        type filter hook input priority 0; policy drop;
+        ct state established,related accept
+        iif lo accept
+        meta l4proto { icmp, ipv6-icmp } accept
+        ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } tcp dport 22 accept
+        ip6 saddr { fd00::/8 } tcp dport 22 accept
+        tcp dport { 80, 443 } accept
+        udp dport 27015-27030 accept
+        ip saddr { 192.168.1.20 } tcp dport 8080 accept
+    }
+}
+
+ufw --force reset
+ufw default deny incoming
+ufw default allow outgoing
+# ufw lets ping through by default (see /etc/ufw/before.rules)
+ufw allow proto tcp from 10.0.0.0/8 to any port 22
+ufw allow proto tcp from 172.16.0.0/12 to any port 22
+ufw allow proto tcp from 192.168.0.0/16 to any port 22
+ufw allow proto tcp from fd00::/8 to any port 22
+ufw allow 80,443/tcp
+ufw allow 27015:27030/udp
+ufw allow proto tcp from 192.168.1.20 to any port 8080
+ufw enable
+╭──────────────────────╮
+│ RBI settings         │
+│ Glasgow, 7 °C        │
+│ [ Save ]  [ Cancel ] │
+│ (●) Wi-Fi            │
+│ ████████████░░░░░░░░ │
+├──────────────────────┤
+╰──────────────────────╯
+["title (text: String)", "text (text: String) (colour: Word)?", "button (label: String) (action: Code)", "toggle (label: String) (on: Bool) (action: Code)?", "progress (value: Number) of? (total: Number)?", "row (body: Block)", "column (body: Block)", "divider", "spacer"]
+net.rules: port 70000 is outside 1 to 65535.
+net.rules: 'icmp' isn't a protocol here; use tcp or udp.
+net.rules: 'wan' isn't a zone; use lan, local, any or an address in quotes.
+net.rules can't read "open 22". No phrase starts with the word open.
+["        tcp dport 1-9 accept", "        tcp dport 23 drop"]
+accept false 1 ufw default allow incoming
+2

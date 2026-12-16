@@ -1,0 +1,38 @@
+// Boots under Limine (tests/bare/boot.sh): catches a breakpoint and carries on, then catches a page fault.
+var breakpoints = 0
+
+@interrupt
+fn on_interrupt(frame: *InterruptFrame) {
+    if frame.vector == 3 {
+        breakpoints += 1
+        print("[PASS] int3 caught at {frame.rip}, cs {frame.cs}")
+        return 0
+    }
+    print("[PASS] {exception_name(frame.vector)} (vector {frame.vector}, error {frame.error_code}) at address {read_cr2()}")
+    print("All done. Halting.")
+    halt()
+}
+
+@entry
+fn kmain() {
+    print("Hello from RBIScript! Interrupt test.")
+    print("memory map entries:", memmap_count(), "hhdm:", hhdm_offset() != 0)
+    var usable = 0
+    for i in 0..<memmap_count() {
+        let e = memmap_entry(i)
+        usable += e.length if e.kind == 0
+    }
+    print("usable memory over 1 MiB:", usable > 1048576)
+    print("efer has long mode:", (rdmsr(0xC0000080) >> 8) & 1 == 1)
+    let cr3 = read_cr3()
+    write_cr3(cr3)
+    interrupts_init()
+    print("idt loaded")
+    int3()
+    print("back after int3:", breakpoints)
+    let nothing = 0x10 as *mut u64
+    print("about to read address 16")
+    let value = *nothing
+    print("[FAIL] reading address 16 gave", value)
+    halt()
+}

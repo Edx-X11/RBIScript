@@ -230,7 +230,9 @@ public final class LanguageServer {
             boolean mod = e.getValue() instanceof RModule;
             items.add(item(e.getKey(), mod ? 9 : 3, mod ? "module: " + ((RModule) e.getValue()).about : "built-in", null));
         }
-        for (Decl d : Decls.of(text).all) items.add(item(d.name, d.completionKind(), d.signature, d.doc));
+        for (Decl d : Decls.of(text).all) {
+            if (!d.kind.equals("rule")) items.add(item(d.name, d.completionKind(), d.signature, d.doc)); // a rule's name is a string
+        }
         return dedupe(items);
     }
 
@@ -461,6 +463,11 @@ public final class LanguageServer {
     // ============================================================================================== what rbis knows
 
     /** Built-ins and modules, read from a real (silent) interpreter so the list is never out of date. */
+    /** The hover text for a keyword (for rbis explain and the prompt's :doc), or null. */
+    public static String keywordDoc(String word) {
+        return Index.KEYWORDS.get(word);
+    }
+
     static final class Index {
         private Map<String, Object> globals;
 
@@ -479,6 +486,20 @@ public final class LanguageServer {
                 Map.entry("supervisor", "Restarts failed tasks: strategy `:one_for_one`, `:one_for_all` or `:rest_for_one`."),
                 Map.entry("script", "A Papyrus-style script with `on init`, timers and `on event(:name)`."),
                 Map.entry("service", "Code that runs in the background: `service Name(start: :login) { }`. `rbis service install file.rbis` makes it a systemd unit, Windows scheduled task or LaunchAgent."),
+                Map.entry("grain", "One object per id that takes one call at a time: `grain Wallet { }`, then `Wallet.get(\"maddie\")`. With `@persist` its fields are kept between runs."),
+                Map.entry("dialect", "A little language for `#[ ]` blocks (from Rebol): `dialect Lights { on (room: Word) => ... }`, then `Lights #[on kitchen]`. Phrases are words and `(slot: Type)`s; `?` makes a part optional, `...` takes several."),
+                Map.entry("asm!", "x86-64 assembly inside `unsafe`: `asm!(\"mov rax, rdi; add rax, rsi\", 2, 3)`. Arguments in rdi, rsi, rdx, rcx, r8, r9; the answer in rax."),
+                Map.entry("kernel_hook", "`@kernel_hook(\"tracepoint:syscalls:sys_enter_openat\", fields: {file: \"str(args.filename)\"})` on a fn: runs when it happens in the Linux kernel (eBPF, through bpftrace)."),
+                Map.entry("assert", "Checks something is true: `assert total == 3` or `assert ok, \"why\"`. On failure it shows the code and both sides of a comparison."),
+                Map.entry("extern", "A C function: `extern \"c\" fn strlen(s: string): u64`, called inside `unsafe { }`. Types: i8-i64, u8-u64, f32, f64, bool, string, pointers."),
+                Map.entry("layout", "C-style memory layout: `layout Header packed { magic: u32, flags: u8 { ready: 1, mode: 3 }, name: char[16] }`. `Header.new()`, `Header.at(ptr)`, `.size`, `.offset_of(name)`."),
+                Map.entry("unsafe", "Raw memory and C calls happen inside `unsafe { }`: `*p`, `p[i]`, `extern` functions, `mem.view`, `mem.string`."),
+                Map.entry("platform", "The only way an `app` reaches the world (from Roc): `platform Notes(read: [p\"~/notes\"]) { fn today() => ... }`. Its settings limit the platform itself; its functions (not `_names`) are all an app gets."),
+                Map.entry("app", "Runs with no access of its own and none of the script's names: `app \"todo\" uses Notes, Console { say(today()) }`."),
+                Map.entry("with", "Runs a block with limits: `with caps(read: [p\"~/notes\"], run: [\"git\"]) { ... }`. The block, and the tasks, timers and functions it makes, can touch only what's listed."),
+                Map.entry("select", "A query: `select p.name from p in people where p.age >= 18 order by p.age desc limit 3`. Also `group by key into g`, `having`, `offset` and `select distinct`."),
+                Map.entry("rule", "Runs when its condition turns true: `rule \"low health\" when player.hp < 20 { ... }`. The `rules` module lists them and switches them off and on."),
+                Map.entry("pre", "The value a variable had before its latest change: `pre(x)`, or `pre(x, 0)` when it hasn't changed yet."),
                 Map.entry("fuzz", "A test RBIScript fills in: `fuzz \"name\" (text: String) { }` runs with many made-up values and shrinks any failure."),
                 Map.entry("peg", "A Janet-style grammar: `peg { n: capture(digits), \"bpm\" }`."),
                 Map.entry("expect", "Answers an interactive command's prompts: `expect $ cmd { on \"?\" => send \"y\\n\" }`."),
@@ -564,7 +585,7 @@ public final class LanguageServer {
             return switch (kind) {
                 case "fn" -> 3;
                 case "method" -> 2;
-                case "class", "behavior", "view", "script" -> 7;
+                case "class", "behavior", "view", "script", "grain", "dialect" -> 7;
                 case "struct" -> 22;
                 case "enum" -> 13;
                 case "interface" -> 8;
@@ -578,7 +599,9 @@ public final class LanguageServer {
             return switch (kind) {
                 case "fn" -> 12;
                 case "method" -> 6;
-                case "class", "behavior", "view", "script", "supervisor", "service" -> 5;
+                case "class", "behavior", "view", "script", "supervisor", "service", "grain", "dialect" -> 5;
+                case "platform" -> 2;
+                case "layout" -> 23;
                 case "struct" -> 23;
                 case "enum" -> 10;
                 case "interface" -> 11;
@@ -586,6 +609,7 @@ public final class LanguageServer {
                 case "variant" -> 22;
                 case "type" -> 26;
                 case "let" -> 14;
+                case "rule" -> 24;
                 default -> 13;
             };
         }
@@ -709,6 +733,12 @@ public final class LanguageServer {
                 case Node.TypeAlias t -> make("type", t.name(), "type " + t.name() + " = " + t.type(), t.pos());
                 case Node.Supervisor s -> make("supervisor", s.name(), "supervisor " + s.name(), s.pos());
                 case Node.Service s -> make("service", s.name(), "service " + s.name(), s.pos());
+                case Node.Dialect di -> make("dialect", di.name(), "dialect " + di.name(), di.pos());
+                case Node.Platform pl -> make("platform", pl.name(), "platform " + pl.name(), pl.pos());
+                case Node.Layout ly -> make("layout", ly.name(), "layout " + ly.name() + (ly.packed() ? " packed" : ""), ly.pos());
+                case Node.Extern ex -> make("fn", ex.name(), "extern \"" + ex.lib() + "\" fn " + ex.name() + "(" + params(ex.params()) + ")"
+                        + (ex.ret() == null ? "" : ": " + ex.ret()), ex.pos());
+                case Node.Rule ru -> make("rule", ru.name(), "rule \"" + ru.name() + "\" when ...", ru.pos());
                 default -> null;
             };
             if (d == null) return null;
@@ -725,7 +755,7 @@ public final class LanguageServer {
         }
 
         private static boolean isType(Decl d) {
-            return List.of("class", "struct", "behavior", "view", "script", "interface", "enum").contains(d.kind);
+            return List.of("class", "struct", "behavior", "view", "script", "grain", "interface", "enum").contains(d.kind);
         }
 
         /** A declaration's name sits after its keyword: find it on the line so the editor highlights the name. */

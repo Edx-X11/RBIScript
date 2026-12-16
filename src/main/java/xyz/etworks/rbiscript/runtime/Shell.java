@@ -198,6 +198,7 @@ public final class Shell {
     }
 
     private static List<String> argv(String command) {
+        Caps.run(command); // every command rbis runs for a script starts here
         List<String> a = new ArrayList<>(List.of(launcher()));
         a.add(command);
         return a;
@@ -213,7 +214,7 @@ public final class Shell {
             for (String ext : exts) {
                 try {
                     Path p = Path.of(dir, name + ext);
-                    if (Files.isRegularFile(p) && Files.isExecutable(p)) return p.toString();
+                    if (java.nio.file.Files.isRegularFile(p) && java.nio.file.Files.isExecutable(p)) return p.toString();
                 } catch (RuntimeException ignored) {
                     // a PATH entry that isn't a valid path
                 }

@@ -1,0 +1,7 @@
+maddie true false
+coins: 30 history: 30
+["kyota", "maddie"]
+30 30 null
+true ["maddie"] false
+1 2 ["lobby"] false
+Wallet is a grain, so there's one per id: use Wallet.get(id).

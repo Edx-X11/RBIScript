@@ -14,6 +14,11 @@ public final class Binding {
     public Env hookEnv;
     /** @sysfs("/sys/..."): the file this variable reads and writes. */
     public java.nio.file.Path sysfs;
+    /** @persist: saved whenever it changes. */
+    public State persist;
+    /** What it held before its latest change, for pre(x); hasPrevious is false until it has changed once. */
+    public volatile Object previous;
+    public volatile boolean hasPrevious;
 
     public Binding(Object value, boolean mutable, TypeRef type, String kind) {
         this.value = value;

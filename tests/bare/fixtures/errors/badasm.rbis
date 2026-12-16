@@ -1,0 +1,3 @@
+@entry
+fn main() { asm!("frobnicate rax")
+return 0 }

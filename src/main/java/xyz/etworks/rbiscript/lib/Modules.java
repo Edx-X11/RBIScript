@@ -47,7 +47,8 @@ public final class Modules {
         RModule term = term(in);
         RModule events = events(in);
         RModule net = net(in);
-        sys.val("net", net).val("events", events).val("services", services(in));
+        sys.val("net", net).val("events", events).val("services", services(in)).val("state", state(in))
+                .val("caps", capsModule(in));
         RModule rose = RbiLib.rose(in);
         RModule crate = RbiLib.crate(in);
         RModule weather = RbiLib.weather(in);
@@ -75,6 +76,13 @@ public final class Modules {
         std.put("baafetch", baafetch);
         std.put("events", events);
         std.put("net", net);
+        std.put("rules", xyz.etworks.rbiscript.runtime.Rules.module(in));
+        std.put("ui", ui(in));
+        std.put("cap", Cap.module(in));
+        std.put("mem", Ffi.module(in));
+        std.put("asm", Asm.module(in));
+        std.put("kernel", Kernel.module(in));
+        std.put("ai", Ai.module(in)); // off until a script turns it on (see Ai)
 
         Env g = in.globals;
         for (var e : std.entrySet()) g.define(e.getKey(), e.getValue(), false);
@@ -126,18 +134,25 @@ public final class Modules {
     }
 
     static RModule env(Interpreter in) {
-        RModule m = new RModule("env", "environment variables (also $NAME)");
+        RModule m = new RModule("env", "environment variables (also $NAME), and env(packages: [...]) for with");
+        Environments.addTo(in, m);
         m.fn("get", a -> {
+            Caps.env(a.str(0));
             Object v = in.getenv(a.str(0));
             return v == null ? a.get(1, null) : v;
         }).fn("set", a -> {
+            Caps.env(a.str(0));
             in.envOverrides.put(a.str(0), Values.str(a.get(1)));
             return null;
-        }).fn("has", a -> in.getenv(a.str(0)) != null)
+        }).fn("has", a -> {
+            Caps.env(a.str(0));
+            return in.getenv(a.str(0)) != null;
+        })
                 .fn("all", a -> {
                     RTable t = new RTable();
                     for (var e : new java.util.TreeMap<>(System.getenv()).entrySet()) t.map.put(e.getKey(), e.getValue());
                     t.map.putAll(in.envOverrides);
+                    if (Caps.limited()) t.map.keySet().removeIf(k -> !Caps.envAllowed(Values.str(k))); // only what it may see
                     return t;
                 });
         return m;
@@ -155,15 +170,15 @@ public final class Modules {
         Path target = Fs.path(in, a.get(0)).toAbsolutePath().normalize();
         RCallable fn = a.block != null ? a.block : a.fnArg(1);
         boolean recursive = a.flag("recursive", false);
-        if (!Files.exists(target)) throw RbisException.of("FileNotFound", "Can't watch " + target + ": it doesn't exist.");
-        Path dir = Files.isDirectory(target) ? target : target.getParent();
-        Path onlyFile = Files.isDirectory(target) ? null : target;
+        if (!Disk.exists(target)) throw RbisException.of("FileNotFound", "Can't watch " + target + ": it doesn't exist.");
+        Path dir = Disk.isDirectory(target) ? target : target.getParent();
+        Path onlyFile = Disk.isDirectory(target) ? null : target;
         java.nio.file.WatchService ws;
         try {
             ws = dir.getFileSystem().newWatchService();
             List<Path> dirs = new ArrayList<>(List.of(dir));
             if (recursive && onlyFile == null) {
-                try (var walk = Files.walk(dir)) {
+                try (var walk = Disk.walk(dir)) {
                     walk.filter(Files::isDirectory).filter(p -> !p.equals(dir)).forEach(dirs::add);
                 }
             }
@@ -174,7 +189,7 @@ public final class Modules {
         // files that already exist: a "created" for one of them is a save that replaced it (editors and fs.write
         // write a new file and move it into place), so it's reported as changed
         java.util.Set<Path> known = new java.util.HashSet<>();
-        try (var walk = recursive ? Files.walk(dir) : Files.list(dir)) {
+        try (var walk = recursive ? Disk.walk(dir) : Disk.list(dir)) {
             walk.forEach(known::add);
         } catch (IOException ignored) {
             // nothing known yet
@@ -214,7 +229,7 @@ public final class Modules {
                         else if (before.equals("created") && kind.equals("deleted")) pending.remove(p);
                         else if (before.equals("deleted") && !kind.equals("deleted")) pending.put(p, "changed");
                         else pending.put(p, kind);
-                        if (recursive && kind.equals("created") && Files.isDirectory(p)) register(ws, p);
+                        if (recursive && kind.equals("created") && Disk.isDirectory(p)) register(ws, p);
                     }
                     key.reset();
                 }
@@ -252,6 +267,28 @@ public final class Modules {
      * each service's settings; render(file, for: :linux) gives the files, by path. home: and command: make the
      * output the same on every machine (for tests and docs).
      */
+    /** sys.state: the values a script keeps between runs (@persist), and snapshots of all its vars. */
+    static RModule state(Interpreter in) {
+        RModule m = new RModule("state", "values a script keeps between runs");
+        m.fn("path", a -> new RPath(in.state().file()));
+        m.fn("save", a -> {
+            in.state().save();
+            return new RPath(in.state().file());
+        });
+        m.fn("forget", a -> in.state().forget(a.size() > 0 ? Values.str(a.get(0)) : null));
+        m.fn("clear", a -> in.state().forget(null));
+        m.fn("snapshot", a -> {
+            Path f = a.size() > 0 ? Fs.path(in, a.get(0)) : in.state().file().resolveSibling(in.state().file().getFileName().toString().replace(".json", "-snapshot.json"));
+            in.state().snapshot(f);
+            return new RPath(f);
+        });
+        m.fn("restore", a -> {
+            Path f = a.size() > 0 ? Fs.path(in, a.get(0)) : in.state().file().resolveSibling(in.state().file().getFileName().toString().replace(".json", "-snapshot.json"));
+            return in.state().restore(f);
+        });
+        return m;
+    }
+
     static RModule services(Interpreter in) {
         RModule m = new RModule("services", "a script's service blocks as real services");
         m.fn("read", a -> {
@@ -310,9 +347,9 @@ public final class Modules {
                     Fs.write(Fs.path(in, a.get(0)), Json.stringify(a.get(1), true) + "\n", false);
                     return true;
                 })
-                .fn("exists", a -> Files.exists(Fs.path(in, a.get(0))))
-                .fn("is_dir", a -> Files.isDirectory(Fs.path(in, a.get(0))))
-                .fn("is_file", a -> Files.isRegularFile(Fs.path(in, a.get(0))))
+                .fn("exists", a -> Disk.exists(Fs.path(in, a.get(0))))
+                .fn("is_dir", a -> Disk.isDirectory(Fs.path(in, a.get(0))))
+                .fn("is_file", a -> Disk.isRegularFile(Fs.path(in, a.get(0))))
                 .fn("mkdir", a -> pathCall(in, a, "mkdir"))
                 .fn("list", a -> Fs.list(Fs.path(in, a.get(0, "."))))
                 .fn("glob", a -> a.size() == 1 ? Fs.glob(in.cwd, a.str(0)) : Fs.glob(Fs.path(in, a.get(1)), a.str(0)))
@@ -321,8 +358,8 @@ public final class Modules {
                 .fn("copy", a -> {
                     try {
                         Path to = Fs.path(in, a.get(1));
-                        if (to.getParent() != null) Files.createDirectories(to.getParent());
-                        Files.copy(Fs.path(in, a.get(0)), to, StandardCopyOption.REPLACE_EXISTING);
+                        if (to.getParent() != null) Disk.createDirectories(to.getParent());
+                        Disk.copy(Fs.path(in, a.get(0)), to, StandardCopyOption.REPLACE_EXISTING);
                         return new RPath(to);
                     } catch (IOException e) {
                         throw RbisException.of("IOError", "Copy failed: " + e.getMessage());
@@ -331,8 +368,8 @@ public final class Modules {
                 .fn("move", a -> {
                     try {
                         Path to = Fs.path(in, a.get(1));
-                        if (to.getParent() != null) Files.createDirectories(to.getParent());
-                        Files.move(Fs.path(in, a.get(0)), to, StandardCopyOption.REPLACE_EXISTING);
+                        if (to.getParent() != null) Disk.createDirectories(to.getParent());
+                        Disk.move(Fs.path(in, a.get(0)), to, StandardCopyOption.REPLACE_EXISTING);
                         return new RPath(to);
                     } catch (IOException e) {
                         throw RbisException.of("IOError", "Move failed: " + e.getMessage());
@@ -344,7 +381,7 @@ public final class Modules {
                 .fn("home", a -> RPath.of("~"))
                 .fn("temp", a -> {
                     try {
-                        return new RPath(a.flag("dir", false) ? Files.createTempDirectory("rbis") : Files.createTempFile("rbis", a.str(0, "suffix", "")));
+                        return new RPath(a.flag("dir", false) ? Disk.createTempDirectory("rbis") : Disk.createTempFile("rbis", a.str(0, "suffix", "")));
                     } catch (IOException e) {
                         throw RbisException.of("IOError", e.getMessage());
                     }
@@ -365,7 +402,7 @@ public final class Modules {
         RModule m = new RModule("json", "JSON text to tables and back");
         m.fn("parse", a -> Json.parse(a.str(0)))
                 .fn("stringify", a -> Json.stringify(a.get(0), a.flag("pretty", false)))
-                .fn("read", a -> Json.parse(Files.exists(Fs.path(in, a.get(0))) ? readString(Fs.path(in, a.get(0))) : missing(Fs.path(in, a.get(0)))))
+                .fn("read", a -> Json.parse(Disk.exists(Fs.path(in, a.get(0))) ? readString(Fs.path(in, a.get(0))) : missing(Fs.path(in, a.get(0)))))
                 .fn("write", a -> {
                     Fs.write(Fs.path(in, a.get(0)), Json.stringify(a.get(1), a.flag("pretty", true)) + "\n", false);
                     return true;
@@ -382,7 +419,7 @@ public final class Modules {
 
     static String readString(Path p) {
         try {
-            return Files.readString(p, StandardCharsets.UTF_8);
+            return Disk.readString(p, StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw RbisException.of("IOError", "Can't read " + p + ": " + e.getMessage());
         }
@@ -413,18 +450,19 @@ public final class Modules {
                 .fn("download", a -> {
                     String url = a.str(0);
                     Path to = Fs.path(in, a.get(1));
+                    Caps.net(URI.create(url));
                     return Gil.blocking(() -> {
                         try {
-                            if (to.getParent() != null) Files.createDirectories(to.getParent());
+                            if (to.getParent() != null) Disk.createDirectories(to.getParent());
                             Path tmp = to.resolveSibling(to.getFileName() + ".part");
                             HttpResponse<Path> res = client().send(HttpRequest.newBuilder(URI.create(url))
                                     .header("User-Agent", "rbis/" + Version.VERSION).timeout(Duration.ofMinutes(10)).build(),
                                     HttpResponse.BodyHandlers.ofFile(tmp));
                             if (res.statusCode() / 100 != 2) {
-                                Files.deleteIfExists(tmp);
+                                Disk.deleteIfExists(tmp);
                                 throw RbisException.of("HttpError", url + " answered " + res.statusCode()).error.with("status", (long) res.statusCode()).raise();
                             }
-                            Files.move(tmp, to, StandardCopyOption.REPLACE_EXISTING);
+                            Disk.move(tmp, to, StandardCopyOption.REPLACE_EXISTING);
                             return new RPath(to);
                         } catch (IOException e) {
                             throw RbisException.of("HttpError", "Download failed: " + e.getMessage());
@@ -453,6 +491,7 @@ public final class Modules {
         if (a.named("headers", null) instanceof RTable h) for (var e : h.map.entrySet()) b.header(Values.str(e.getKey()), Values.str(e.getValue()));
         if (a.has("json")) b.header("Content-Type", "application/json");
         b.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
+        Caps.net(b.build().uri());
         return Gil.blocking(() -> {
             try {
                 HttpResponse<String> res = client().send(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
@@ -516,9 +555,53 @@ public final class Modules {
         return v instanceof Sym s ? s.name : Values.str(v);
     }
 
+    /** sys.caps: what this code may do here. */
+    static RModule capsModule(Interpreter in) {
+        RModule m = new RModule("caps", "what this code may touch (rbis --sandbox, with caps(...) { })");
+        m.fn("limited", a -> Caps.limited());
+        m.fn("can", a -> { // sys.caps.can(:write, p"/tmp/x"), sys.caps.can(:run, "git"), sys.caps.can(:net, "etworks.xyz")
+            String kind = a.get(0) instanceof Sym s ? s.name : Values.str(a.get(0));
+            Object what = a.get(1);
+            try {
+                switch (kind) {
+                    case "read" -> Caps.read(Fs.path(in, what));
+                    case "write" -> Caps.write(Fs.path(in, what));
+                    case "run" -> Caps.run(Values.str(what));
+                    case "net" -> Caps.net(URI.create(Values.str(what).contains("://") ? Values.str(what) : "https://" + Values.str(what)));
+                    case "env" -> Caps.env(Values.str(what));
+                    default -> throw RbisException.of("ValueError", "sys.caps.can() knows :read, :write, :run, :net and :env, not :" + kind + ".");
+                }
+                return true;
+            } catch (RbisException e) {
+                if (e.error.isA("CapabilityError")) return false;
+                throw e;
+            }
+        });
+        m.fn("describe", a -> {
+            List<Object> out = new ArrayList<>();
+            for (Caps.Set s : Caps.all()) out.add(s.origin() + ": " + s);
+            return out;
+        });
+        return m;
+    }
+
+    /** ui.build #[...] / ui.render #[...]: the view-pieces dialect in src/main/resources/rbis/ui.rbis. */
+    static RModule ui(Interpreter in) {
+        RModule m = new RModule("ui", "view pieces from a #[ ] block: title, text, button, toggle, progress, row, column");
+        m.fn("build", a -> in.builtinDialect("ui.rbis", "UiDialect", "ui.build").call(in, a));
+        m.fn("render", a -> {
+            Object view = in.builtinDialect("ui.rbis", "UiDialect", "ui.build").call(in, a);
+            return in.call(in.globals.find("render").value, view);
+        });
+        m.fn("phrases", a -> in.builtinDialect("ui.rbis", "UiDialect", "ui.build").member(in, "phrases") instanceof RCallable c
+                ? c.call(in, a) : null);
+        return m;
+    }
+
     static RModule net(Interpreter in) {
         RModule m = new RModule("net", "network links");
         m.fn("online", a -> Events.networkUp())
+                .fn("rules", a -> in.builtinDialect("net_rules.rbis", "NetRules", "net.rules").call(in, a)) // net.rules #[allow 22 from lan]
                 .fn("wait_for_link", a -> {
                     long ms = a.has("timeout") || a.size() > 0 ? Interpreter.toMillis(a.arg(0, "timeout", 30L)) : 30_000;
                     long end = System.currentTimeMillis() + ms;

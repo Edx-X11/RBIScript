@@ -23,6 +23,10 @@ public final class Builtins {
 
     public static void install(Interpreter in) {
         Env g = in.globals;
+        def(g, "caps", a -> { // caps(read: [...], write: [...], run: [...], net: [...], env: [...]) for with caps(...) { }
+            if (a.size() > 0) throw RbisException.type("caps() takes named lists: caps(read: [p\"~/notes\"], net: [\"etworks.xyz\"]).");
+            return Caps.of(in, a.named, "with caps(...)");
+        });
         def(g, "print", a -> {
             String sep = Values.str(a.named("sep", " "));
             String end = Values.str(a.named("end", "\n"));
@@ -175,10 +179,7 @@ public final class Builtins {
             return co.yieldValue(a.get(0, null));
         });
         def(g, "await_all", a -> in.await(a.list(0)));
-        def(g, "asm!", a -> {
-            throw RbisException.of("UnsupportedError", "asm!(" + (a.size() > 0 ? Values.repr(a.get(0)) : "") + ") needs a native target; "
-                    + "the rbis interpreter runs on the JVM.").error.hint("rbis check still validates this code.").raise();
-        });
+        def(g, "asm!", a -> Asm.run(in, a)); // x86-64 assembly, inside unsafe (see Asm)
         def(g, "callable", a -> a.get(0) instanceof RCallable);
         def(g, "regex", a -> {
             String re = a.str(0);

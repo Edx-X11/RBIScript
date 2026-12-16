@@ -126,11 +126,13 @@ system events, Udon-inspired `behavior`s, WitcherScript-style class `state`s and
 | Module | What it does |
 | --- | --- |
 | `sys`, `sh`, `env` | The machine, commands (quoted safely), environment variables, processes |
-| `events`, `net` | Named events (and power, battery and network events from the system), network links |
+| `events`, `net` | Named events (and power, battery and network events from the system), network links, `net.rules #[...]` firewalls |
 | `pkg` | Install software: pacman with yay/paru for the AUR, apt, dnf, zypper, apk, brew, winget, flatpak |
 | `hw` | GPU, CPU, RAM, audio, VR headsets, CPU temperature |
 | `fs`, `json`, `http` | Files and paths (`p"~/x" / "y"`), JSON, web requests and downloads |
 | `time`, `math`, `term` | Clocks and timing, maths, questions, menus and progress bars |
+| `ui` | View pieces from a `#[ ]` block: `ui.render #[ title "Hi"  button "OK" { } ]` |
+| `ai`, `rules`, `sys.state` | Ask a language model (off until you turn it on), the program's `rule`s, saved `@persist` values |
 | `rbi.rose` | [E_DX Rose](https://github.com/Edx-X11/E_DX-Rose) colours for terminal text |
 | `rbi.crate` | Pack, verify and unpack [`.rbicrate`](https://github.com/Edx-X11/rbicrate) archives |
 | `rbi.weather` | Live weather from EDX Live Weather (the VRChat board's data) |
@@ -167,9 +169,12 @@ update from `wiki/` automatically.
 
 ## Roadmap
 
-Next up: `rbi script` inside rbi.jar, an AUR package, the VS Code extension on Open VSX and a language server.
-Later: a graphical view renderer for RBI OS apps, systemd/udev `service` blocks, Rebol-style dialects and more. The [roadmap](https://script.etworks.xyz/roadmap.html) lists everything and what
-works today.
+Done lately: services, fuzzing, views in windows, the `ai` module, `@persist` and grains, `select` queries, `pre(x)`,
+rules, Rebol-style dialects, capabilities (`rbis --sandbox`, `cap.read(...)`), Nix-style `with env(...)` and Roc-style
+platforms, native code (`extern "c" fn`, memory, `layout`s), `asm!` and eBPF kernel hooks: the whole ideas list.
+`rbis new`, `rbis watch`, `rbis explain` and `rbis doctor` make getting going easier. And `rbis build` compiles
+RBIScript into a kernel that boots through Limine on UEFI and BIOS, with Secure Boot signing. The [roadmap](https://script.etworks.xyz/roadmap.html) lists
+everything and what works today.
 
 ## Licence
 

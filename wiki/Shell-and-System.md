@@ -148,7 +148,7 @@ screen_brightness = 450          // writes the file (needs permission)
 
 ## Files and paths
 
-```rbis
+```rbis-fragment
 let config = p"~/.config/rbiscript"
 config.mkdir()
 let file = config / "settings.json"        // '/' joins, like Python's pathlib
@@ -226,6 +226,163 @@ written, in the foreground, so you can try it first. `sys.service()` is the name
 - **macOS**: a LaunchAgent in `~/Library/LaunchAgents`, with logs in `~/Library/Logs/RBIScript`.
 
 `sys.services.render(file, for: :windows)` gives the files as a table (path → text), for checking them in a test.
+
+## Capabilities: what a script may touch
+
+A script you didn't write can be run with only the access you choose. Every file, command, web request and
+environment variable rbis touches for a script is checked first:
+
+```sh
+rbis --sandbox someone-elses.rbis                               # no files, commands, network or environment
+rbis --allow-read=~/Music --allow-run=ffmpeg tag-music.rbis     # read ~/Music and run ffmpeg, nothing else
+rbis --allow-net=api.github.com,*.etworks.xyz --allow-env=GITHUB_TOKEN release.rbis
+```
+
+`--allow-read` and `--allow-write` take folders (and everything under them), `--allow-run` program names,
+`--allow-net` host names (`*.etworks.xyz` covers the domain and its subdomains) and `--allow-env` variable names;
+a flag without `=` allows anything of its kind. Any `--allow-...` flag turns the sandbox on for the kinds it
+doesn't name.
+
+Inside a script, `with caps(...)` limits one block:
+
+```rbis
+with caps(read: [p"~/notes", p"plugins"], write: [p"~/notes/out"], run: ["pandoc"], net: []) {
+    import "plugins/formatter.rbis"           // whatever it does, it can only write to ~/notes/out
+    formatter.build()
+}
+```
+
+A kind that isn't named allows nothing, and `:all` allows anything of a kind. Limits only narrow: an inner `with` or
+`--allow-...` can't give back what an outer one took away. Tasks, timers, event handlers and functions made inside
+the block keep its limits wherever they run. Trying anything else is a `CapabilityError` that says what was refused
+and what is allowed; `sys.caps.can(:write, path)` asks first, `sys.caps.limited()` says whether any limits are on,
+and `sys.caps.describe()` lists them.
+
+With `run` limited, a command must be one plain program from the list: `;`, `&&`, `|`, `>`, `$( )` and backticks
+outside quotes are refused, so `` `echo hi; curl evil.example` `` can't sneak a second program in, and `sudo` must be listed
+like any other program. Looking at a file (exists, size, listing a folder) counts as reading it, and a link inside an
+allowed folder can't lead outside it.
+
+This is RBIScript checking its own functions, not an operating-system sandbox: a program the script is allowed to
+run can do whatever that program can do, which is why programs are named one at a time. For a hard boundary around
+something you really don't trust, use a container or a separate user as well.
+
+### Capability values
+
+`with caps` takes access away; a capability value hands one piece of it back, as an ordinary value code can be
+given. Code that can't touch files at all can still use a capability it's passed, and only that:
+
+```rbis
+fn index(notes: cap<Read>) {          // cap<Read, "~/notes">, cap<Write>, cap<Run, "git"> and cap<Net> ask for one
+    for name in notes.list() { print(name, notes.read(name).len()) }
+}
+
+let notes = cap.read(p"~/notes")
+with caps() {                         // nothing allowed...
+    index(notes)                      // ...except reading ~/notes, through the capability
+}
+```
+
+`cap.read(path)` and `cap.write(path)` (which can read too) have `read`, `read_lines`, `list`, `exists`, and for
+write `write`, `append` and `delete`, all taking paths inside the folder; `..` or a link can't lead out of it.
+`narrow("sub")` gives a smaller capability and `read_only()` a read-only one. `cap.run("git")` has
+`run(args...)`, which quotes every argument, and `cap.net("api.github.com")` has `get` and `post` for that host
+only. You can only make a capability for something you're allowed to do yourself, and it acts with the limits of
+the code that made it, so it never grants more than its maker had. A `cap<Read, "/var/health">` parameter
+accepts a capability for that folder or one above it.
+
+## Environments: with env(...)
+
+Nix-style: say what a block needs, and rbis makes sure it's there before the block runs.
+
+```rbis
+with env(packages: ["ffmpeg", {rg: "ripgrep"}, {fd: {apt: "fd-find", default: "fd"}}],
+         vars: {RUST_LOG: "debug"}, path: [p"~/.cargo/bin"], dir: p"~/projects/rbi") {
+    $ rg TODO
+    $ ffmpeg -version
+}
+```
+
+`packages` lists programs; when the package is named differently, `{program: "package"}`, or a table per package
+manager (`pacman`, `apt`, `dnf`, `zypper`, `apk`, `brew`, `winget`, `default`). Programs already on PATH (or in
+`path:`) are used as they are. Missing ones are installed with the system's package manager after asking (the
+answer defaults to no); `install: true` installs without asking (as does `RBIS_YES=1`), and `install: false`
+stops with an `EnvError` that says what to install. `rbis --dry-run` shows the install instead.
+
+Inside the block, `vars` are set (a `nil` value unsets one), `path` goes in front of PATH and `dir` is the working
+folder; all three are put back afterwards. With `pure: true`, only the listed programs (and any in `run: [...]`)
+may run, the way a Nix shell sees only its inputs. `env.missing(packages: [...])` says what would need installing,
+and `env.which("ffmpeg")` where a program is. Variables, PATH and folder are the program's, so a task running at the
+same time sees them too.
+
+## Platforms and apps (ideas from Roc)
+
+An `app` reaches the world only through its **platforms**. It runs with no file, command, network or environment
+access of its own, and it can't see the script around it (only built-ins and what its platforms offer):
+
+```rbis
+platform Notes(read: [p"~/notes"]) {          // what the platform itself may touch
+    fn today() => fs.read(p"~/notes/today.md")
+    fn _clean(s) => s.trim()                  // _names stay inside
+}
+platform Console {
+    fn say(text) { print(text) }
+}
+
+app "todo" uses Notes, Console {
+    say("today: " + today())                  // fine: Notes reads, Console prints
+    fs.read(p"~/.ssh/id_ed25519")             // CapabilityError: the app has no files of its own
+}
+```
+
+Each platform function runs with the platform's limits, so everything an app could ever do is written down in its
+platforms' settings and functions, which makes an app from someone else easy to review. Functions an app passes to
+a platform (callbacks) keep the app's limits. `app` is also an expression (`let r = app uses P { ... }` gives the
+block's value), two platforms can't offer the same name, and `Notes.offers` lists what a platform gives.
+
+## Kernel hooks (eBPF)
+
+A function can run when something happens inside the Linux kernel: a file opened, a program started, a network
+packet, a function in a driver. rbis turns the hooks into an eBPF program (through
+[bpftrace](https://github.com/bpftrace/bpftrace)), the kernel checks it (eBPF programs can't crash the kernel or loop
+forever) and runs it at each event. The filtering and counting happen inside the kernel, so only what matches comes
+back to the script.
+
+```rbis
+// every file Steam opens
+@kernel_hook("tracepoint:syscalls:sys_enter_openat", fields: {file: "str(args.filename)"}, comm: "steam")
+fn opened(e) {
+    print("{e.comm} ({e.pid}) opened {e.file}")
+}
+
+// which programs make the most system calls, counted in the kernel, every 5 seconds
+@kernel_count("tracepoint:raw_syscalls:sys_enter", by: "comm", every: 5.sec)
+fn busiest(counts) {
+    for name in select k from k, v in counts order by v desc limit 5 { print(name, counts[name]) }
+}
+
+// files deleted by anyone but root
+@kernel_hook("kprobe:do_unlinkat", filter: "uid != 0")
+fn deleted(e) { print("{e.comm} deleted a file") }
+```
+
+| Part | What it does |
+| --- | --- |
+| the probe | where to hook: `tracepoint:category:name`, `kprobe:function`, `kretprobe:function`, `uprobe:/path:function`, `profile:hz:99`... (`sudo bpftrace -l` lists them) |
+| `fields:` | extra values to read there, as bpftrace expressions: `str(args.filename)`, `args.flags`, `retval`, `kstack` |
+| `comm:`, `pid:` | only this program or process |
+| `filter:` | any bpftrace condition: `"uid != 0 && args.flags & 1"` |
+| `@kernel_count(..., by:, every:)` | count in the kernel by a key (default `comm`), and call the function with the totals every so often |
+
+Every event has `comm` (the program's name), `pid` and `uid`, plus the fields you asked for. Hooks start once the top
+of the script has run, and the script keeps running while they're on; `kernel.stop()` ends them. `kernel.script()`
+shows the program rbis will load, `kernel.hooks()` lists the hooks, and `rbis --dry-run` prints the program
+instead of loading it.
+
+Loading eBPF needs root, so rbis runs bpftrace with `sudo` when the script isn't root (you're asked for your password
+as usual), and it needs bpftrace installed (`sudo pacman -S bpftrace`, or wrap the script in
+`with env(packages: ["bpftrace"]) { }`). Kernel hooks are Linux only, and like other native code they're off under
+`--sandbox` unless `--allow-native` is given.
 
 ## sys
 

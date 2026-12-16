@@ -1,0 +1,15 @@
+// Run by tests/asm/run.sh on Linux x86-64: assembly that really runs. (Not .rbis, so rbis test leaves it alone.)
+unsafe {
+    print(asm!("mov rax, rdi; add rax, rsi", 2, 3))
+    print(asm!("mov rax, rdi; imul rax, rsi; sub rax, rdx", 6, 7, 2))
+    let sum_to = asm.fn("xor eax, eax; test rdi, rdi; jz done; again: add rax, rdi; dec rdi; jnz again; done:")
+    print(sum_to(100), sum_to(0))
+    print(asm!("popcnt rax, rdi", 0b1011_0111), asm!("mov rax, rdi; bswap rax", 0x0102030405060708))
+    print(asm!("mov rbx, 5; mov r12, 7; mov r13, 1; mov r14, 2; mov r15, 3; mov rax, rbx; add rax, r12"))
+    print(asm!("xor eax, eax; cpuid; mov rax, rbx") > 0)
+    print(asm!("mov rax, rdi; cmp rdi, rsi; cmovl rax, rsi", 3, 9))
+    print(asm!("mov rax, rdi; cmp rax, 10; jg big; mov rax, 0; ret; big: mov rax, 1", 42))
+    var total = 0
+    for i in 1..2000 { total += asm!("lea_free: mov rax, rdi; shl rax, 1", i) }   // many calls: registers stay intact
+    print(total)
+}

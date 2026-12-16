@@ -19,7 +19,11 @@ public final class RError {
             Map.entry("JsonError", "ValueError"), Map.entry("TimeoutError", "Error"),
             Map.entry("UnsupportedError", "Error"), Map.entry("AssertError", "Error"), Map.entry("ImportError", "Error"),
             Map.entry("CrateError", "IOError"), Map.entry("MathError", "Error"), Map.entry("ChannelError", "Error"),
-            Map.entry("SyntaxError", "Error"), Map.entry("RangeError", "ValueError"), Map.entry("PackageError", "ShellError"));
+            Map.entry("SyntaxError", "Error"), Map.entry("RangeError", "ValueError"), Map.entry("PackageError", "ShellError"),
+            Map.entry("AIError", "Error"), Map.entry("StateError", "IOError"),
+            Map.entry("DialectError", "Error"), Map.entry("CapabilityError", "Error"),
+            Map.entry("EnvError", "Error"), Map.entry("MemoryError", "Error"), Map.entry("NativeError", "Error"),
+            Map.entry("UnsafeError", "Error"), Map.entry("AsmError", "Error"));
 
     public final String kind;
     public final String message;

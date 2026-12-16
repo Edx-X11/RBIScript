@@ -1,0 +1,61 @@
+add: 22
+div: -3
+mod: 1
+mod2: -1
+mod3: 0
+and/or: 530
+shift: 128
+neg shift: -4
+bits: 194
+const: 150
+power: 1025
+compare: 4
+chain: 1
+chain2: 0
+not: 1
+ternary: 11
+short circuit: 11
+bumps: 1
+while: 63
+loop: 5
+for: 55
+for odd: 25
+nested: 10
+six: 123456
+fact: 1307674368000
+compound: 5
+i8: -1
+u8: 255
+u16: 65535
+i32: -1
+byte 4: 120
+byte 7: 18
+deref: 258
+u8 of 258: 2
+ptr diff: 3
+ptr bytes: 12
+ptr write: 99
+cast u8: 255
+cast i8: -1
+cast i16: -32768
+cast i32: -1
+cast u32: 4294967295
+Header.size: 14
+Pair.size: 16
+magic: 1380075809
+version: 2
+flags: 21
+mode: 5
+ready: 1
+mode again: 2
+flags again: 9
+name[3]: 116
+raw version: 2
+pair[1].b: 77
+pair offset: 77
+hi there
+0xbeef
+0xffffffffffffffff
+-9223372036854775807
+strlen: 0
+asm: 42

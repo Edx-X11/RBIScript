@@ -1,0 +1,86 @@
+// select queries, pre(x) and rules.
+let people = [
+    {name: "Maddie", age: 27, city: "Glasgow"},
+    {name: "Ash", age: 17, city: "Dumbarton"},
+    {name: "Rue", age: 34, city: "Glasgow"},
+    {name: "Kit", age: 19, city: "Alexandria"},
+    {name: "Bo", age: 27, city: "Alexandria"},
+]
+
+// --- select
+print(select p.name from p in people where p.age >= 18 order by p.age desc)
+print(select p.name, p.age from p in people order by p.age, p.name limit 3)
+print(select who: p.name from p in people where p.city == "Glasgow")
+let towns = select g.key, people: g.count, oldest: g.items.map(x => x.age).max()
+    from p in people
+    group by p.city into g
+    having g.count >= 2
+    order by g.key
+print(towns)
+print(select distinct p.city from p in people)
+print(select town: g.key, n: g.count from p in people group by p.city into g order by n desc, town)   // by a column
+print(select n * n from n in 1..10 where n % 2 == 1 limit 2 offset 1)
+print(select k from k, v in {a: 1, b: 2, c: 3} where v > 1 order by k desc)
+print(select i, x from i, x in ["a", "b"])
+print(select p.name from p in [] where p.age > 1)
+print(select x from x in [3, nil, 1, 2] order by x)          // nil sorts last
+print(select x from x in [3, nil, 1, 2] order by x desc)
+print(select (x + 1) * 2 from x in [1, 2])
+let select = "still a name"
+print(select, ["a", "b"].select(s => s.upper()))
+try { print(select x from x in [1] limit -1) } catch (ValueError e) { print(e.message) }
+
+// --- pre
+var temp = 18
+temp = 21
+print("was", pre(temp), "now", temp)
+var fresh = 1
+print(pre(fresh), pre(fresh, 0))
+var reading = 0
+var rises = 0
+for r in [3, 5, 4, 8, 8] {
+    reading = r
+    if reading > pre(reading, 0) { rises += 1 }
+}
+print("rises:", rises)
+
+// --- rules
+class Player { var hp = 100 }
+let player = Player()
+rule "low health" when player.hp < 20 {
+    print("Find a potion! hp =", player.hp)
+}
+player.hp = 50
+player.hp = 15                     // turns true: runs
+player.hp = 10                     // still true: doesn't run again
+player.hp = 80
+player.hp = 5                      // true again: runs
+print(rules.list())
+rules.off("low health")
+player.hp = 90
+player.hp = 1
+rules.on("low health")             // switched back on while true: runs
+print("fired", rules.fired("low health"))
+
+var hour = 22
+rule "night" when hour >= 21 { print("night mode on at", hour) }   // already true: runs now
+hour = 23
+hour = 8
+hour = 21
+
+var level = 0
+rule "cap" when level > 3 { level = 3 }  // changes what it reads without looping
+level = 7
+print("level", level)
+
+let settings = {volume: 5}
+rule "loud" when settings.volume > 8 { print("that's loud") }
+settings.volume = 9
+settings["volume"] = 3
+settings.volume = 10
+
+rule "night" when hour >= 23 { print("late") }  // same name: replaces the old rule
+hour = 22
+hour = 23
+print(select r.name from r in rules.list() order by r.name)
+try { rules.off("nope") } catch (NameError e) { print(e.message) }

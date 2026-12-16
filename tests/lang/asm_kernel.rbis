@@ -1,0 +1,41 @@
+// asm! (x86-64 assembly) and eBPF kernel hooks: the parts that work on every computer.
+print(asm.hex("mov rax, rdi; add rax, rsi"))
+print(asm.hex("""
+    xor eax, eax
+again:
+    add rax, rdi
+    dec rdi
+    jnz again
+"""))
+print(asm.bytes("mov rbx, 1").len() > 3)                   // rbx is saved and restored around the code
+print(asm.hex("cpuid"))
+for bad in ["hlt", "mov rax, [rdi]", "push rax", "idiv rcx", "mov rsp, rax", "frobnicate rax", "jmp nowhere",
+            "mov rax, ebx", "int 0x80", "mov cr3, rax", "shl rax, 70", "add rax, 0x1_0000_0000"] {
+    try { asm.bytes(bad) } catch (AsmError e) { print(e.message) }
+}
+try { asm!("mov rax, 1") } catch (UnsafeError e) { print(e.message) }
+with caps(read: :all) {
+    try { unsafe { asm!("mov rax, 1") } } catch (CapabilityError e) { print("limited:", e.message.contains("native code")) }
+}
+print(asm.args)
+
+@kernel_hook("tracepoint:syscalls:sys_enter_openat", fields: {file: "str(args.filename)", flags: "args.flags"}, comm: "steam")
+fn opened(e) { print(e) }
+
+@kernel_count("tracepoint:raw_syscalls:sys_enter", by: "comm", every: 10.sec)
+fn busiest(counts) { print(counts) }
+
+@kernel_hook("kprobe:do_unlinkat", filter: "uid != 0")
+fn deleted(e) { print(e) }
+
+print(kernel.script())
+print(kernel.hooks().map(h => "{h.fn} {h.kind} {h.probe}"))
+try {
+    @kernel_hook("not a probe")
+    fn bad(e) { }
+} catch (ValueError e) { print(e.message) }
+try {
+    @kernel_hook("kprobe:x", colour: "red")
+    fn bad2(e) { }
+} catch (ValueError e) { print(e.message) }
+kernel.stop()

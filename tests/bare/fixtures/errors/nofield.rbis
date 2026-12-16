@@ -1,0 +1,4 @@
+layout P { a: u8 }
+@entry
+fn main() { let p = 0 as *P
+return p.b }

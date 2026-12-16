@@ -32,7 +32,10 @@ public final class Ui {
         g.define("Label", new NativeFn("Label", a -> new UINode("Text", a.size() > 0 ? a.get(0) : "")), false);
         g.define("Spacer", new NativeFn("Spacer", a -> new UINode("Spacer", null)), false);
         g.define("Divider", new NativeFn("Divider", a -> new UINode("Divider", null)), false);
-        g.define("Image", new NativeFn("Image", a -> new UINode("Image", a.size() > 0 ? a.get(0) : "")), false);
+        g.define("Image", new NativeFn("Image", a -> { // the picture is read later, when it's drawn: check now
+            if (a.size() > 0 && Caps.limited()) Caps.read(Fs.path(in, a.get(0)));
+            return new UINode("Image", a.size() > 0 ? a.get(0) : "");
+        }), false);
         g.define("Button", new NativeFn("Button", a -> {
             UINode b = new UINode("Button", a.str(0));
             b.action = a.block != null ? a.block : a.size() > 1 && a.get(1) instanceof RCallable c ? c : (RCallable) a.named("action", null);

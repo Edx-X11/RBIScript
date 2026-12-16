@@ -68,9 +68,31 @@ public final class Methods {
                 }
                 return Builtin.of(in, obj, name);
             }
+            case RBlock b -> {
+                return RBlock.member(in, b, name);
+            }
+            case RDialect d -> {
+                return d.member(in, name);
+            }
+            case Cap c -> {
+                return c.member(in, name);
+            }
+            case RLayout l -> {
+                return l.member(in, name);
+            }
+            case RLayout.View v -> {
+                return v.member(name);
+            }
+            case Platforms.RPlatform p -> {
+                return Platforms.member(p, name);
+            }
             case RClass c -> {
                 RFunction st = c.staticMethod(name);
                 if (st != null) return st;
+                if (c.kind.equals("grain")) {
+                    Object g = Grains.member(in, c, name);
+                    if (g != NONE) return g;
+                }
                 return switch (name) {
                     case "name" -> c.name;
                     case "instance" -> c.instance;
@@ -159,6 +181,9 @@ public final class Methods {
             case RObject o -> setField(in, o, name, value, env);
             case RTable t -> t.set(name, value);
             case UINode n -> n.props.put(name, value);
+            case RLayout.View v -> {
+                if (!v.set(name, value)) throw RbisException.of("NameError", "layout " + v.layout().name + " has no field " + name + ".");
+            }
             case null -> throw RbisException.type("Can't set ." + name + " on null.");
             default -> throw RbisException.type("Can't set ." + name + " on " + Values.typeName(obj) + ": its fields are read-only.");
         }
@@ -194,7 +219,14 @@ public final class Methods {
     // ============================================================================================== indexing
 
     public static Object index(Interpreter in, Object obj, Object idx) {
+        if (obj instanceof RPointer p && idx instanceof Long i) { // p[i]: the i-th item from p, inside unsafe
+            in.needUnsafe("Reading through a pointer");
+            return Ffi.read((RPointer) Ops.binary(in, "+", p, i), p.type());
+        }
         switch (obj) {
+            case RBlock b -> {
+                return index(in, new ArrayList<>(b.items), idx);
+            }
             case List<?> l -> {
                 if (idx instanceof RRange r) return slice(in, obj, r.from(), r.inclusive() ? r.to() + 1 : r.to());
                 return l.get(listIndex(l.size(), idx));
@@ -245,6 +277,11 @@ public final class Methods {
 
     @SuppressWarnings("unchecked")
     public static void setIndex(Interpreter in, Object obj, Object idx, Object value) {
+        if (obj instanceof RPointer p && idx instanceof Long i) {
+            in.needUnsafe("Writing through a pointer");
+            Ffi.write((RPointer) Ops.binary(in, "+", p, i), p.type(), value);
+            return;
+        }
         switch (obj) {
             case List<?> l -> {
                 List<Object> list = (List<Object>) l;
@@ -318,6 +355,9 @@ public final class Methods {
     @SuppressWarnings("unchecked")
     public static Iterator<Object> iterate(Interpreter in, Object v) {
         switch (v) {
+            case RBlock b -> {
+                return new ArrayList<>(b.items).iterator();
+            }
             case List<?> l -> {
                 return new ArrayList<Object>(l).iterator();
             }
@@ -424,7 +464,7 @@ public final class Methods {
 
     static String readText(Path p) {
         try {
-            return Files.readString(p, StandardCharsets.UTF_8);
+            return Disk.readString(p, StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw io(p, e);
         }

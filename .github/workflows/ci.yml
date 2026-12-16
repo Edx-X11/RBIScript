@@ -46,9 +46,51 @@ jobs:
           java -jar target/rbis.jar --no-color examples/heart-monitor.rbis
           java -jar target/rbis.jar --no-color examples/events.rbis
           java -jar target/rbis.jar --no-color examples/parse-logs.rbis
+          java -jar target/rbis.jar --no-color examples/package-report.rbis
+          java -jar target/rbis.jar --no-color examples/firewall.rbis
+          java -jar target/rbis.jar --no-color examples/platform-app.rbis
+          java --enable-native-access=ALL-UNNAMED -jar target/rbis.jar --no-color examples/native.rbis
+          java --enable-native-access=ALL-UNNAMED -jar target/rbis.jar --no-color examples/cpu-info.rbis
+      - name: Check what the ai module sends (to a fake Anthropic and OpenAI server)
+        if: runner.os == 'Linux'
+        run: python3 tests/ai/check_ai.py java -jar target/rbis.jar
       - name: Open a view in a real window and click it (on a virtual screen)
         if: runner.os == 'Linux'
         run: xvfb-run -a sh tests/gui/run.sh target/rbis.jar
+      - name: Check every code block in the wiki with rbis check
+        if: runner.os == 'Linux'
+        run: python3 tests/docs/check_docs.py java -jar target/rbis.jar
+      - name: Check the command-line sandbox (rbis --allow-read=... --allow-run=echo)
+        if: runner.os == 'Linux'
+        run: sh tests/caps/run.sh target/rbis.jar
+      - name: Check rbis new, explain and doctor
+        if: runner.os == 'Linux'
+        run: sh tests/tools/run.sh target/rbis.jar
+      - name: Run real x86-64 assembly with asm!
+        if: runner.os == 'Linux'
+        run: sh tests/asm/run.sh target/rbis.jar
+      - name: Compile bare-metal RBIScript (rbis build) and compare it with GNU as
+        if: runner.os == 'Linux'
+        run: sh tests/bare/run.sh target/rbis.jar
+      - name: Boot a kernel written in RBIScript (Limine, BIOS and UEFI, Secure Boot signing)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq > /dev/null
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils xorriso ovmf mtools sbsigntool > /dev/null
+          curl -fsSL https://github.com/Limine-Bootloader/Limine/releases/latest/download/limine-binary.tar.gz | tar xz -C /tmp
+          make -s -C /tmp/limine-binary
+          LIMINE_DIR=/tmp/limine-binary sh tests/bare/boot.sh "$PWD/target/rbis.jar"
+      - name: Run real eBPF kernel hooks (bpftrace, as root)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -qq bpftrace > /dev/null
+          sh tests/kernel/run.sh target/rbis.jar
+      - name: Check that nft accepts what net.rules writes
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -qq nftables > /dev/null
+          java -jar target/rbis.jar --no-color examples/firewall.rbis --save /tmp/rbis.nft > /dev/null
+          sudo nft -c -f /tmp/rbis.nft
       - name: Build the website (no deploy)
         if: runner.os == 'Linux'
         run: |

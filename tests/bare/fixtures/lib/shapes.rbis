@@ -1,0 +1,16 @@
+// Imported by kernel.rbis: imports pull in another file's structs and functions.
+struct Rect { x: i64, y: i64, w: u32, h: u32 }
+
+impl Rect {
+    fn area(self) { return self.w * self.h }
+    fn grow(self, by = 1) {
+        self.w += by
+        self.h += by
+        return self.area()
+    }
+}
+
+fn rect_text(r: Rect) {
+    print("Rect at ({r.x}, {r.y}), {r.w} x {r.h}")
+    return 0
+}
