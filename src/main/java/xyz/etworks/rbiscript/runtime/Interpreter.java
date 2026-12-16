@@ -1087,6 +1087,11 @@ public final class Interpreter {
     /** Calls a script function: binds arguments to parameters, checks types, runs defers. */
     public Object callFunction(RFunction f, CallArgs a) {
         Gil.checkpoint();
+        if (f.self != null && f.self.cls.kind.equals("grain")) return Grains.call(this, f, a, () -> callPlain(f, a));
+        return callPlain(f, a);
+    }
+
+    private Object callPlain(RFunction f, CallArgs a) {
         Env env = new Env(f.closure, f.self, f.owner != null ? f.owner : null);
         if (f.self != null) env.define("self", f.self, false);
         else if (f.tableSelf != null) env.define("self", f.tableSelf, false);
@@ -1212,6 +1217,14 @@ public final class Interpreter {
 
     /** Makes an object: fields get their starting values, named arguments fill fields, then init runs. */
     public Object instantiate(RClass cls, CallArgs a) {
+        if (cls.kind.equals("grain")) {
+            throw RbisException.of("TypeError", cls.name + " is a grain, so there's one per id: use " + cls.name + ".get(id).").error
+                    .hint(cls.name + ".get(\"maddie\") gives the same " + cls.name + " every time for that id.").raise();
+        }
+        return instantiate(cls, a, true);
+    }
+
+    Object instantiate(RClass cls, CallArgs a, boolean grainOk) {
         if (cls.kind.equals("interface")) throw RbisException.type("Can't make an object of interface " + cls.name + ".");
         RObject obj = new RObject(cls);
         Env fieldEnv = new Env(cls.env, obj, cls);
@@ -1514,6 +1527,13 @@ public final class Interpreter {
 
     public void shutdown() {
         if (scheduler != null) scheduler.shutdownNow();
+        if (extras.containsKey("grains")) {
+            try {
+                Grains.saveAll(this);
+            } catch (RbisException e) {
+                err.println(colour("#ec7a98", e.error.message));
+            }
+        }
         if (state != null) {
             try {
                 state.save(); // @persist values changed inside lists and tables are kept too

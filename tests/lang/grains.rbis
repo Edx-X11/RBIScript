@@ -1,0 +1,38 @@
+// Grains: one per id, one call at a time, fields saved with @persist.
+let dir = fs.temp(dir: true)
+
+@persist(dir: dir)
+grain Wallet {
+    var coins: Int = 0
+    var history: List<String> = []
+
+    fn add(n: Int) {
+        let before = coins
+        sleep(2.ms)                  // a slow step in the middle: another caller must wait for it
+        coins = before + n
+        history.push("+{n}")
+        return coins
+    }
+
+    fn balance() => coins
+}
+
+grain Room {                         // no @persist: kept in memory only
+    var people: List<String> = []
+    fn join(name: String) { people.push(name); return people.len() }
+}
+
+let a = Wallet.get("maddie")
+print(a.id, a == Wallet.get("maddie"), a == Wallet.get("kyota"))
+let t1 = spawn { for i in 0..<15 { Wallet.get("maddie").add(1) } }
+let t2 = spawn { for i in 0..<15 { Wallet.get("maddie").add(1) } }
+await t1
+await t2
+print("coins:", a.balance(), "history:", a.history.len())
+Wallet.get("kyota").add(5)
+print(Wallet.ids())
+let saved = json.parse(fs.read(dir / "Wallet" / "maddie.json"))
+print(saved.coins, saved.history.len(), saved?.id)
+print(Wallet.forget("kyota"), Wallet.ids(), (dir / "Wallet" / "kyota.json").exists())
+print(Room.get("lobby").join("RedBaa"), Room.get("lobby").join("BlueBaa"), Room.ids(), (dir / "Room").exists())
+try { Wallet() } catch (TypeError e) { print(e.message) }
