@@ -5,7 +5,6 @@ classtop.rbis:1:1: rbis build has structs and layouts, not classes: a class need
 constchange.rbis:3:13: 'K' can't change (declare it with var).
 float.rbis:2:21: rbis build works with whole numbers; 1.5 isn't one.
 forlist.rbis:2:13: In rbis build, for loops count over a range (for i in 0..<10) or a constant table (for x in MAP).
-interp.rbis:3:9: A string with {...} in it is written straight out with no heap, so it goes in print(...) or puts(...).
 list.rbis:2:22: rbis build can't compile lists: with no operating system there's no memory manager behind them. The bare-metal subset has numbers, pointers, structs, strings, calls and arithmetic.
 noentry.rbis: There's nothing to start: mark the first function with @entry, or call it kmain.
 nofield.rbis:4:10: layout P has no field b.

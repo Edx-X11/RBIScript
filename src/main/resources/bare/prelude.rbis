@@ -3,14 +3,14 @@
 // to standard output, so the same kernel code can be tried as an ordinary program first.
 
 const COM1 = 0x3F8
-const CELL_W = 12   // the font is 5x7, drawn twice the size, with a gap
-const CELL_H = 18
+const PRE_CELL_W = 12   // the font is 5x7, drawn twice the size, with a gap
+const PRE_CELL_H = 18
 
-var con_x = 0
-var con_y = 0
-var con_color = 0xE8E0F0
-var con_scale = 2
-let out_byte = reserve(16)
+var pre_x = 0
+var pre_y = 0
+var pre_color = 0xE8E0F0
+var pre_scale = 2
+let pre_out = reserve(16)
 
 fn serial_init() {
     if target_is_linux() { return 0 }
@@ -44,7 +44,7 @@ fn draw_char(fb: *Framebuffer, c, x, y, color) {
         let bits = glyph[row]
         for col in 0..<5 {
             if (bits >> (6 - col)) & 1 {
-                fill_rect(fb, x + col * con_scale, y + row * con_scale, con_scale, con_scale, color)
+                fill_rect(fb, x + col * pre_scale, y + row * pre_scale, pre_scale, pre_scale, color)
             }
         }
     }
@@ -68,31 +68,39 @@ fn fill_rect(fb: *Framebuffer, x, y, w, h, color) {
 fn screen_putc(c) {
     let fb = framebuffer()
     if fb == 0 { return 0 }
-    let cols = fb.width / CELL_W - 2
+    let cols = fb.width / PRE_CELL_W - 2
     if c == 10 {
-        con_x = 0
-        con_y = con_y + 1
+        pre_x = 0
+        pre_y = pre_y + 1
         return 0
     }
-    if con_x >= cols {
-        con_x = 0
-        con_y = con_y + 1
+    if pre_x >= cols {
+        pre_x = 0
+        pre_y = pre_y + 1
     }
-    if (con_y + 2) * CELL_H >= fb.height { con_y = 0 }   // no scrolling yet: start again at the top
-    draw_char(fb, c, (con_x + 1) * CELL_W, (con_y + 1) * CELL_H, con_color)
-    con_x = con_x + 1
+    if (pre_y + 2) * PRE_CELL_H >= fb.height { pre_y = 0 }   // no scrolling yet: start again at the top
+    draw_char(fb, c, (pre_x + 1) * PRE_CELL_W, (pre_y + 1) * PRE_CELL_H, pre_color)
+    pre_x = pre_x + 1
     return 0
 }
+
+// Set this to a function (text_hook = my_console_putc) to draw text yourself: putc then calls it instead of
+// drawing with the built-in font. The serial port still gets every character.
+var text_hook = 0
 
 // Writes one character everywhere text goes.
 fn putc(c) {
     if target_is_linux() {
-        out_byte[0] = c
-        sys_write(out_byte, 1)
+        pre_out[0] = c
+        sys_write(pre_out, 1)
         return 0
     }
     if c == 10 { serial_putc(13) }
     serial_putc(c)
+    if text_hook != 0 {
+        text_hook(c)
+        return 0
+    }
     screen_putc(c)
     return 0
 }
@@ -110,6 +118,10 @@ fn puts(s: *u8) {
 fn put_int(n) {
     if n < 0 {
         putc(ord("-"))
+        if n == -9223372036854775807 - 1 {   // the one negative number with no positive twin
+            puts("9223372036854775808")
+            return 0
+        }
         n = -n
     }
     if n >= 10 { put_int(n / 10) }
@@ -132,7 +144,7 @@ fn put_hex(n) {
     return 0
 }
 
-fn set_color(rgb) { con_color = rgb }
+fn set_color(rgb) { pre_color = rgb }
 
 fn memset(p: *mut u8, value, n) {
     for i in 0..<n { p[i] = value }
@@ -238,3 +250,42 @@ fn put_bool(b) {
     puts(b ? "true" : "false")
     return 0
 }
+
+// ---------------------------------------------------------------------------------------------- "{x}" strings
+
+// A string like "n = {n}" used as a value is built in a 256-byte buffer by these. Longer text is cut off.
+const FMT_CAP = 256
+
+fn fmt_char(buf: *mut u8, c) {
+    let n = str_len(buf)
+    if n < FMT_CAP - 1 {
+        buf[n] = c
+        buf[n + 1] = 0
+    }
+    return 0
+}
+
+fn fmt_str(buf: *mut u8, s: *u8) {
+    var n = str_len(buf)
+    var i = 0
+    while s[i] != 0 and n < FMT_CAP - 1 {
+        buf[n] = s[i]
+        n += 1
+        i += 1
+    }
+    buf[n] = 0
+    return 0
+}
+
+fn fmt_int(buf: *mut u8, v) {
+    if v < 0 {
+        fmt_char(buf, 45)
+        if v == -9223372036854775807 - 1 { return fmt_str(buf, "9223372036854775808") }
+        v = -v
+    }
+    if v >= 10 { fmt_int(buf, v / 10) }
+    fmt_char(buf, 48 + v % 10)
+    return 0
+}
+
+fn fmt_bool(buf: *mut u8, b) { return fmt_str(buf, b ? "true" : "false") }

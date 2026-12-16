@@ -19,3 +19,6 @@ fallback 99 then 5
 strings equal: true false false
 i32 -2 exception page fault
 max leaf above 0: true
+5 squared is 25, done: true 27
+shout: through a variable!
+big: -9223372036854775808

@@ -94,6 +94,7 @@ public final class Compiler {
     final Map<String, Long> enumValues = new HashMap<>();
     final Set<String> enums = new HashSet<>();
     final Set<String> structs = new HashSet<>();
+    final Set<String> preludeGlobals = new HashSet<>();
     final Map<String, Long> tableLength = new HashMap<>();
     /** Data the program carries: label → bytes (strings, globals, buffers). */
     final Map<String, byte[]> data = new LinkedHashMap<>();
@@ -365,6 +366,10 @@ public final class Compiler {
             case Unary u when u.op().equals("!") || u.op().equals("not") -> {
                 return Ty.BOOL;
             }
+            case Binary b when b.op().equals("+") || b.op().equals("-") -> { // pointer + n is still a pointer
+                Ty l = guess(b.l(), in);
+                return l != null && l.ptr() && !(b.op().equals("-") && guess(b.r(), in) != null && guess(b.r(), in).ptr()) ? l : null;
+            }
             case Match m -> {
                 for (MatchArm a : m.arms()) {
                     Ty t = guess(a.body(), in);
@@ -491,7 +496,11 @@ public final class Compiler {
         if (v.names() != null && v.names().size() > 1) throw err(v, "Declare one global at a time.");
         Node init = v.init();
         String label = "g_" + v.name();
-        if (globals.containsKey(v.name())) throw err(v, "There are two globals called " + v.name() + ".");
+        if (globals.containsKey(v.name())) {
+            throw err(v, preludeGlobals.contains(v.name()) ? v.name() + " is already defined by the bare-metal prelude; pick another name."
+                    : "There are two globals called " + v.name() + ".");
+        }
+        if (file.equals("<prelude>")) preludeGlobals.add(v.name());
         // let buffer = reserve(4096)   or   let tasks = reserve(Task.size * 64) as *mut Task
         TypeRef castTo = null;
         if (init instanceof Cast c && c.e() instanceof Call cc && cc.callee() instanceof Ident ci && ci.name().equals("reserve")) {
@@ -675,7 +684,7 @@ public final class Compiler {
         todo.add(entry);
         if (!target.equals("linux")) todo.add("serial_init");
         if (interruptHandler != null) todo.add(interruptHandler);
-        todo.addAll(List.of("putc", "puts", "put_int", "put_bool", "str_eq", "str_len")); // the compiler calls these itself (print, match)
+        todo.addAll(List.of("putc", "puts", "put_int", "put_bool", "str_eq", "str_len", "fmt_str", "fmt_int", "fmt_bool")); // the compiler calls these itself (print, match)
         while (!todo.isEmpty()) {
             String f = todo.poll();
             if (!fns.containsKey(f) || !seen.add(f)) continue;
@@ -974,7 +983,29 @@ public final class Compiler {
                 emit("mov rax, " + string(s));
                 return Ty.ptrTo("u8");
             }
-            case Interp i -> throw err(n, "A string with {...} in it is written straight out with no heap, so it goes in print(...) or puts(...).");
+            case Interp i -> { // "n = {n}" as a value: built in a 256-byte buffer of its own, reused each time this line runs
+                String buf = "fmt_" + labelCount++;
+                data.put(buf, new byte[256]);
+                zeroed.add(buf);
+                align.put(buf, 16);
+                emit("mov rax, " + buf);
+                emit("mov byte ptr [rax], 0");
+                for (Object part : i.parts()) {
+                    if (part instanceof String text) {
+                        if (text.isEmpty()) continue;
+                        emit("mov rdi, " + buf);
+                        emit("mov rsi, " + string(text));
+                        emit("call f_fmt_str");
+                    } else if (part instanceof Node p) {
+                        Ty t = expr(p);
+                        emit("mov rsi, rax");
+                        emit("mov rdi, " + buf);
+                        emit(t.ptr() && t.elem().equals("u8") ? "call f_fmt_str" : t.equals(Ty.BOOL) ? "call f_fmt_bool" : "call f_fmt_int");
+                    }
+                }
+                emit("mov rax, " + buf);
+                return Ty.ptrTo("u8");
+            }
             case Ident id -> {
                 Object[] loc = local(id.name());
                 if (loc != null) {
@@ -1518,9 +1549,31 @@ public final class Compiler {
             if (t != null) return t;
         }
         Fn f = fns.get(name);
+        if (f == null && (local(name) != null || globals.containsKey(name) && globals.get(name).constant() == null)) {
+            return indirectCall(c, name);
+        }
         if (f == null) throw err(c, "There's no function called " + name + " in this program (built-in modules like fs need an "
                 + "operating system; the bare-metal prelude has print, putc, puts, put_int, put_hex, memset and memcpy).");
         return callFn(c, f, null);
+    }
+
+    /** hook(c) where hook is a variable holding a function's address. */
+    Ty indirectCall(Call c, String name) {
+        List<Node> args = new ArrayList<>();
+        for (Arg a : c.args()) {
+            if (a.name() != null || a.spread()) throw err(c, "A call through a variable passes its arguments in order.");
+            args.add(a.value());
+        }
+        if (args.size() > 6) throw err(c, "rbis build passes up to 6 arguments, in registers.");
+        for (Node a : args) {
+            expr(a);
+            emit("push rax");
+        }
+        expr(new Ident(c.pos(), name));
+        emit("mov r11, rax");
+        for (int i = args.size() - 1; i >= 0; i--) emit("pop " + ARG_REGS[i]);
+        emit("call r11");
+        return Ty.INT;
     }
 
     /** fb.fill_rect(...) on a struct, or TABLE.len(). */
