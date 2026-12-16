@@ -46,7 +46,18 @@ public final class Main {
     }
 
     public static void main(String[] argv) {
+        System.exit(launch(argv));
+    }
+
+    /**
+     * Runs rbis with these arguments and gives back the exit code, without ending Java. For tools that carry
+     * RBIScript inside them, like {@code rbi script}: they load rbis.jar and call this. System.out and System.err
+     * are put back as they were afterwards.
+     */
+    public static int launch(String... argv) {
+        PrintStream oldOut = System.out, oldErr = System.err;
         int[] code = {0};
+        // scripts can recurse deeply, so they get a big stack of their own
         Thread t = new Thread(null, () -> code[0] = run(argv), "rbis-main", 1L << 29);
         t.start();
         try {
@@ -55,7 +66,10 @@ public final class Main {
             Thread.currentThread().interrupt();
         }
         System.out.flush();
-        System.exit(code[0]);
+        System.err.flush();
+        System.setOut(oldOut);
+        System.setErr(oldErr);
+        return code[0];
     }
 
     static int run(String[] argv) {
