@@ -12,7 +12,15 @@ view Counter {
 }
 let c = Counter()
 let w = c.show(title: "RBIScript window test", width: 360, height: 220)
-after 7.sec => {
+// run.sh makes this file when the robot has finished clicking (or 60 seconds pass on a very slow machine)
+let done = sys.args.first() ?? "robot-done"
+spawn {
+    var waited = 0
+    while !fs.exists(done) and waited < 600 {
+        sleep(100.ms)
+        waited += 1
+    }
+    sleep(500.ms)                    // let the last click's change show
     print("clicks after the robot:", c.clicks, "night:", c.night)
     w.close()
 }
