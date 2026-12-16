@@ -482,6 +482,7 @@ public final class LanguageServer {
                 Map.entry("script", "A Papyrus-style script with `on init`, timers and `on event(:name)`."),
                 Map.entry("service", "Code that runs in the background: `service Name(start: :login) { }`. `rbis service install file.rbis` makes it a systemd unit, Windows scheduled task or LaunchAgent."),
                 Map.entry("grain", "One object per id that takes one call at a time: `grain Wallet { }`, then `Wallet.get(\"maddie\")`. With `@persist` its fields are kept between runs."),
+                Map.entry("dialect", "A little language for `#[ ]` blocks (from Rebol): `dialect Lights { on (room: Word) => ... }`, then `Lights #[on kitchen]`. Phrases are words and `(slot: Type)`s; `?` makes a part optional, `...` takes several."),
                 Map.entry("select", "A query: `select p.name from p in people where p.age >= 18 order by p.age desc limit 3`. Also `group by key into g`, `having`, `offset` and `select distinct`."),
                 Map.entry("rule", "Runs when its condition turns true: `rule \"low health\" when player.hp < 20 { ... }`. The `rules` module lists them and switches them off and on."),
                 Map.entry("pre", "The value a variable had before its latest change: `pre(x)`, or `pre(x, 0)` when it hasn't changed yet."),
@@ -570,7 +571,7 @@ public final class LanguageServer {
             return switch (kind) {
                 case "fn" -> 3;
                 case "method" -> 2;
-                case "class", "behavior", "view", "script", "grain" -> 7;
+                case "class", "behavior", "view", "script", "grain", "dialect" -> 7;
                 case "struct" -> 22;
                 case "enum" -> 13;
                 case "interface" -> 8;
@@ -584,7 +585,7 @@ public final class LanguageServer {
             return switch (kind) {
                 case "fn" -> 12;
                 case "method" -> 6;
-                case "class", "behavior", "view", "script", "supervisor", "service", "grain" -> 5;
+                case "class", "behavior", "view", "script", "supervisor", "service", "grain", "dialect" -> 5;
                 case "struct" -> 23;
                 case "enum" -> 10;
                 case "interface" -> 11;
@@ -716,6 +717,7 @@ public final class LanguageServer {
                 case Node.TypeAlias t -> make("type", t.name(), "type " + t.name() + " = " + t.type(), t.pos());
                 case Node.Supervisor s -> make("supervisor", s.name(), "supervisor " + s.name(), s.pos());
                 case Node.Service s -> make("service", s.name(), "service " + s.name(), s.pos());
+                case Node.Dialect di -> make("dialect", di.name(), "dialect " + di.name(), di.pos());
                 case Node.Rule ru -> make("rule", ru.name(), "rule \"" + ru.name() + "\" when ...", ru.pos());
                 default -> null;
             };

@@ -1,0 +1,43 @@
+#!/usr/bin/env rbis
+// A firewall for a gaming and VRChat PC in a few words, with net.rules (a dialect that ships with rbis).
+// It only writes files and prints commands: nothing changes until you run them yourself.
+//   rbis firewall.rbis                  (shows the nftables file and the ufw commands)
+//   rbis firewall.rbis --save rbis.nft  (writes the nftables file too)
+import rbi.rose
+
+let fw = net.rules #[
+    allow ping
+    allow 22 from lan                     // ssh, only from home
+    allow udp 27015..27030                // Steam games
+    allow udp 3478 4379 4380              // Steam voice and remote play
+    allow 25565 from lan                  // the Minecraft server
+    allow udp 1900 from lan               // finding the VR headset and casting
+    deny all
+]
+
+print(rose.pink("nftables"))
+print(fw.nft)
+print(rose.pink("or with ufw"))
+for c in fw.ufw { print("  sudo {c}") }
+
+let i = sys.args.index_of("--save")
+if i != nil and i + 1 < sys.args.len() {
+    let path = p"{sys.args[i + 1]}"
+    fs.write(path, fw.nft)
+    print(rose.green("saved {path}: apply it with  sudo nft -f {path}"))
+    print(rose.dim("to keep it after a reboot: copy it to /etc/nftables.conf and  sudo systemctl enable --now nftables"))
+}
+
+// your own dialect: a few words for the lights
+dialect Lights {
+    var log = []
+    turn (state: Word) (rooms: Word...) => { for r in rooms { log.push("{r.name}: {state.name}") } }
+    dim (room: Word) to (level: Int) => log.push("{room.name}: {level}%")
+    on end => log
+}
+print(rose.pink("lights"))
+for line in Lights #[
+    turn on kitchen hall
+    dim bedroom to 30
+    turn off hall
+] { print("  " + line) }

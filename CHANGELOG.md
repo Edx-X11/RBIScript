@@ -3,6 +3,17 @@
 Releases are numbered `<series>.<build>`; the series is `revision` in `pom.xml`. Every release is on the
 [releases page](https://github.com/Edx-X11/RBIScript/releases).
 
+## 0.7
+
+- **Dialects** (from Rebol): `#[ ... ]` blocks of words that mean nothing yet, and `dialect Name { phrases }` to
+  give them a meaning: `allow (ports: Int...) from? (zone: Word)? => ...`. Lines are read one at a time, phrases
+  can be optional (`?`) and take several values (`...`), `on start`/`on end` and `run(block)` for nested blocks.
+  A line that fits nothing is a `DialectError` naming the closest phrase. `Name #[ ... ]` calls with a block.
+- **`net.rules #[ allow 22 from lan  deny all ]`**: an nftables file and ufw commands from a few words (it
+  changes nothing itself). CI checks the output with `nft -c`. Written in RBIScript, as a dialect.
+- **`ui.render #[ title "..."  button "OK" { } ]`** and `ui.build`: view pieces from a few words.
+- New types for `fn` parameters and slots: `Word`, `Block` and `Code`. New example: `examples/firewall.rbis`.
+
 ## 0.6
 
 - **Queries**: `select p.name from p in people where p.age >= 18 order by p.age desc limit 3`, with

@@ -113,6 +113,33 @@ public sealed interface Node {
     record OrderKey(Node key, boolean descending) {
     }
 
+    /**
+     * {@code #[allow 22 from lan]}: a quoted block (from Rebol). Bare words stay words (symbols), {@code (expr)} is
+     * worked out, {@code {...}} is code to run later, nested {@code [...]} are blocks. {@code lines} holds each item's
+     * line, so a dialect can treat each line as one sentence.
+     */
+    record QuotedBlock(Pos pos, List<Node> items, List<Integer> lines, List<Integer> cols) implements Node {
+    }
+
+    /** A bare word inside a quoted block. */
+    record WordLit(Pos pos, String name) implements Node {
+    }
+
+    /**
+     * {@code dialect Firewall { var rules = []; allow (port: Int) from (zone: Word) => ...; on end => rules }}: a
+     * little language for quoted blocks. Each phrase is a pattern of words and typed slots with code to run.
+     */
+    record Dialect(Pos pos, String name, List<Node> members, List<Phrase> phrases, Node onStart, Node onEnd) implements Node {
+    }
+
+    /** One phrase of a dialect: {@code allow (port: Int) from? (zone: Word)} {@code => body}. */
+    record Phrase(Pos pos, List<PhrasePart> parts, Node body) {
+    }
+
+    /** A literal word to match ({@code word != null}), or a slot that binds a value of a type. */
+    record PhrasePart(String word, String slot, TypeRef type, boolean optional, boolean many) {
+    }
+
     /** {@code pre(x)} or {@code pre(x, otherwise)}: the value x had before its latest change (Lucid's pre). */
     record Pre(Pos pos, String name, Node otherwise) implements Node {
     }

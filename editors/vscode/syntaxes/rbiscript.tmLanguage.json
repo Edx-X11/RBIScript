@@ -184,7 +184,7 @@
           }
         },
         {
-          "match": "\\b(class|struct|enum|interface|impl|type|behavior|view|state|script|supervisor|service|grain)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "\\b(class|struct|enum|interface|impl|type|behavior|view|state|script|supervisor|service|grain|dialect)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
               "name": "storage.type.rbis"
@@ -252,12 +252,17 @@
           "name": "keyword.control.query.rbis"
         },
         {
+          "comment": "#[ ... ] quoted blocks",
+          "match": "#\\[",
+          "name": "punctuation.section.block.quoted.rbis"
+        },
+        {
           "match": "\\b(pre)(?=\\()",
           "name": "support.function.builtin.rbis"
         },
         {
           "name": "storage.modifier.rbis",
-          "match": "\\b(let|var|const|fn|class|struct|enum|interface|impl|type|behavior|view|state|init|body|import|as|is|implements|extends|static|pub|priv|readonly|mut|unsafe|coroutine|chan|test|bench|fuzz|service|grain|new|and|or|not|timeout)\\b"
+          "match": "\\b(let|var|const|fn|class|struct|enum|interface|impl|type|behavior|view|state|init|body|import|as|is|implements|extends|static|pub|priv|readonly|mut|unsafe|coroutine|chan|test|bench|fuzz|service|grain|dialect|new|and|or|not|timeout)\\b"
         },
         {
           "name": "keyword.other.macro.rbis",

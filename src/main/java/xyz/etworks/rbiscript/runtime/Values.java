@@ -40,6 +40,8 @@ public final class Values {
         if (v instanceof List<?>) return "List";
         if (v instanceof Tuple) return "Tuple";
         if (v instanceof RTable) return "Table";
+        if (v instanceof RBlock) return "Block";
+        if (v instanceof RDialect) return "Dialect";
         if (v instanceof RRange) return "Range";
         if (v instanceof RPath) return "Path";
         if (v instanceof Quantity q) return (q.whole() ? "Int" : "Float") + "<" + q.unit() + ">";
@@ -82,6 +84,7 @@ public final class Values {
             for (Object o : l) j.add(o == l ? "[...]" : repr(o));
             return j.toString();
         }
+        if (v instanceof RBlock b) return b.toString();
         if (v instanceof Tuple t) {
             StringJoiner j = new StringJoiner(", ", "(", t.items().size() == 1 ? ",)" : ")");
             for (Object o : t.items()) j.add(repr(o));

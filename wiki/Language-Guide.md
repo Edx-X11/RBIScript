@@ -221,6 +221,52 @@ for r in [3, 5, 4, 8] {
 }
 ```
 
+## Dialects (ideas from Rebol)
+
+A quoted block, `#[ ... ]`, holds words that don't mean anything yet. A **dialect** gives them a meaning: a little
+language that reads like what it describes.
+
+```rbis
+dialect Lights {
+    var log = []
+    turn (state: Word) (rooms: Word...) => { for r in rooms { log.push("{r.name}: {state.name}") } }
+    dim (room: Word) to (level: Int) => log.push("{room.name}: {level}%")
+    on end => log
+}
+
+let done = Lights #[
+    turn on kitchen hall
+    dim bedroom to 30
+]
+// ["kitchen: on", "hall: on", "bedroom: 30%"]
+```
+
+Inside `#[ ]`, bare words stay words (they're symbols: `kitchen` is `:kitchen`), numbers, strings and units are
+values, `(expr)` is worked out when the block is made (so `(player.hp)` reads a variable), `{ ... }` is code to run
+later (`{ |on| ... }` takes parameters), and a nested `[ ... ]` is another block. Operators such as `>` and `..` are
+words too. Writing `Name #[ ... ]` calls `Name` with the block, like `Name(#[ ... ])`.
+
+Each phrase is a pattern and what to do when a line fits it:
+
+| Part | Matches |
+| --- | --- |
+| `allow` | that word |
+| `(port: Int)` | one value of that type: `Int`, `Float`, `Number`, `String`, `Bool`, `Word`, `Block`, `Code`, `Word \| String`... |
+| `(rooms: Word...)` | one or more, as a list |
+| `from?`, `(zone: Word)?` | the part can be left out (a slot left out is `nil`) |
+
+A block is read a line at a time: phrases are tried in order and the first that fits the start of the line wins;
+several phrases can share a line, and none spans two. A slot never takes a word that starts a phrase, so
+`#[allow 22 allow 80]` reads as two phrases. The dialect's `let`s, `var`s and `fn`s start fresh for every block;
+`on start` runs first and `on end` gives the result (with `results`, the values the phrases gave); without
+`on end`, the result is that list (`nil`s left out). Inside a phrase, `run(block)` reads a nested block with the
+same state. A line that fits nothing is a `DialectError` that shows the line and says what the closest phrase
+wanted. `Name.phrases()` lists the phrases. Blocks have `len`, `items`, `rows` (the items line by line), `words`,
+indexing and every list method.
+
+rbis ships two dialects, written in RBIScript: `net.rules` (firewall rules, see Standard Library) and `ui.render`
+(view pieces).
+
 ## Structs, classes and interfaces
 
 ```rbis
