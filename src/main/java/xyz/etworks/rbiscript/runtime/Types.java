@@ -195,6 +195,7 @@ public final class Types {
             case "void", "unit", "null", "nil" -> "void";
             case "symbol", "sym", "word" -> "symbol";
             case "block" -> "block";
+            case "cap", "capability" -> "cap";
             case "path" -> "path";
             case "fn", "func", "function", "callable", "code" -> "fn";
             case "tuple" -> "tuple";
@@ -342,6 +343,13 @@ public final class Types {
             }
             case "block" -> {
                 return v instanceof RBlock;
+            }
+            case "cap" -> { // cap<Read, "/var/health">, cap<Write>, cap<Run, "git">, cap<Net, "api.github.com">
+                if (!(v instanceof Cap c)) return false;
+                if (n.args().isEmpty()) return true;
+                String kind = n.args().get(0) instanceof TypeRef.Named k ? k.name() : String.valueOf(n.args().get(0));
+                Object what = n.args().size() > 1 && n.args().get(1) instanceof TypeRef.Literal l ? l.value() : null;
+                return c.covers(kind, what);
             }
             case "path" -> {
                 return v instanceof RPath;

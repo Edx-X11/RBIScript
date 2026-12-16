@@ -74,6 +74,12 @@ public final class Methods {
             case RDialect d -> {
                 return d.member(in, name);
             }
+            case Cap c -> {
+                return c.member(in, name);
+            }
+            case Platforms.RPlatform p -> {
+                return Platforms.member(p, name);
+            }
             case RClass c -> {
                 RFunction st = c.staticMethod(name);
                 if (st != null) return st;

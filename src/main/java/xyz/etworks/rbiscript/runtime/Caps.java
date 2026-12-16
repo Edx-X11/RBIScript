@@ -211,6 +211,9 @@ public final class Caps {
         throw RbisException.of("CapabilityError", "This script may not " + what + " (" + from + " allows " + kind + ": " + list + ").").error
                 .hint(from.startsWith("the command line")
                         ? "Allow it with --allow-" + kind + (kind.equals("env") ? "" : "=...") + " if you trust this script to."
+                        : from.startsWith("app ") ? "An app reaches the world only through its platforms: add a function to one."
+                        : from.startsWith("platform ") ? "Add it to the platform's settings: " + from + "(" + kind + ": [...])."
+                        : from.startsWith("with env") ? "Add the program to env(packages: [...]) or env(run: [...])."
                         : "Add it to caps(" + kind + ": [...]) if this block needs it.")
                 .raise();
     }

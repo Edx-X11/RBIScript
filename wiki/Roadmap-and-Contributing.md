@@ -15,7 +15,9 @@
 - Udon-inspired behaviors (events by name, `@synced` + `sync()`, ownership), Papyrus-style `script`s with timers and
   system events (power, network, USB, VR headsets, disk space), Erlang-style `supervisor`s with three
   strategies, `fs.watch`, text-drawn views, class `state`s, `@wrap`
-- Capabilities: `rbis --sandbox`, `--allow-read/write/run/net/env` and `with caps(...) { }`
+- Capabilities: `rbis --sandbox`, `--allow-read/write/run/net/env`, `with caps(...) { }` and capability values
+  (`cap.read(...)`, `cap<Read, "/var/health">`)
+- Nix-style `with env(packages: [...]) { }` and Roc-style `platform`s and `app`s
 - Rebol-style `dialect`s and `#[ ]` blocks, with `net.rules` (nftables and ufw) and `ui.render` built in
 - SQL-like `select ... from ... where` queries (with `group by`, `having`, `order by`, `limit`), Lucid-style `pre(x)`
   and Inform-style `rule "..." when ... { }`
@@ -27,14 +29,7 @@
 
 ## Planned
 
-These came from E_DX's ideas list. They're **not in rbis yet**; this is the order they're likely to arrive.
-
-**Next**
-- Nix-style `with env(packages: [...])`: the programs a block needs, installed or found first
-- Capability values to pass to functions (`cap<ReadOnly, "/var/health">`)
-
-**Later**
-- Roc-style platforms
+Everything from E_DX's ideas list that the JVM can do is in. What's left needs RBIScript to run natively.
 
 **Needs a native target** (rbis runs on the JVM): real `unsafe` memory access, `asm!`, `#include` / `C.` calls,
 bit `layout`s at fixed addresses and eBPF `@kernel_hook`s. They already parse where noted, so code can be written

@@ -267,6 +267,79 @@ This is RBIScript checking its own functions, not an operating-system sandbox: a
 run can do whatever that program can do, which is why programs are named one at a time. For a hard boundary around
 something you really don't trust, use a container or a separate user as well.
 
+### Capability values
+
+`with caps` takes access away; a capability value hands one piece of it back, as an ordinary value code can be
+given. Code that can't touch files at all can still use a capability it's passed, and only that:
+
+```rbis
+fn index(notes: cap<Read>) {          // cap<Read, "~/notes">, cap<Write>, cap<Run, "git"> and cap<Net> ask for one
+    for name in notes.list() { print(name, notes.read(name).len()) }
+}
+
+let notes = cap.read(p"~/notes")
+with caps() {                         // nothing allowed...
+    index(notes)                      // ...except reading ~/notes, through the capability
+}
+```
+
+`cap.read(path)` and `cap.write(path)` (which can read too) have `read`, `read_lines`, `list`, `exists`, and for
+write `write`, `append` and `delete`, all taking paths inside the folder; `..` or a link can't lead out of it.
+`narrow("sub")` gives a smaller capability and `read_only()` a read-only one. `cap.run("git")` has
+`run(args...)`, which quotes every argument, and `cap.net("api.github.com")` has `get` and `post` for that host
+only. You can only make a capability for something you're allowed to do yourself, and it acts with the limits of
+the code that made it, so it never grants more than its maker had. A `cap<Read, "/var/health">` parameter
+accepts a capability for that folder or one above it.
+
+## Environments: with env(...)
+
+Nix-style: say what a block needs, and rbis makes sure it's there before the block runs.
+
+```rbis
+with env(packages: ["ffmpeg", {rg: "ripgrep"}, {fd: {apt: "fd-find", default: "fd"}}],
+         vars: {RUST_LOG: "debug"}, path: [p"~/.cargo/bin"], dir: p"~/projects/rbi") {
+    $ rg TODO
+    $ ffmpeg -version
+}
+```
+
+`packages` lists programs; when the package is named differently, `{program: "package"}`, or a table per package
+manager (`pacman`, `apt`, `dnf`, `zypper`, `apk`, `brew`, `winget`, `default`). Programs already on PATH (or in
+`path:`) are used as they are. Missing ones are installed with the system's package manager after asking (the
+answer defaults to no); `install: true` installs without asking (as does `RBIS_YES=1`), and `install: false`
+stops with an `EnvError` that says what to install. `rbis --dry-run` shows the install instead.
+
+Inside the block, `vars` are set (a `nil` value unsets one), `path` goes in front of PATH and `dir` is the working
+folder; all three are put back afterwards. With `pure: true`, only the listed programs (and any in `run: [...]`)
+may run, the way a Nix shell sees only its inputs. `env.missing(packages: [...])` says what would need installing,
+and `env.which("ffmpeg")` where a program is. Variables, PATH and folder are the program's, so a task running at the
+same time sees them too.
+
+## Platforms and apps (ideas from Roc)
+
+An `app` reaches the world only through its **platforms**. It runs with no file, command, network or environment
+access of its own, and it can't see the script around it (only built-ins and what its platforms offer):
+
+```rbis
+platform Notes(read: [p"~/notes"]) {          // what the platform itself may touch
+    fn today() => fs.read(p"~/notes/today.md")
+    fn _clean(s) => s.trim()                  // _names stay inside
+}
+platform Console {
+    fn say(text) { print(text) }
+}
+
+app "todo" uses Notes, Console {
+    say("today: " + today())                  // fine: Notes reads, Console prints
+    fs.read(p"~/.ssh/id_ed25519")             // CapabilityError: the app has no files of its own
+}
+```
+
+Each platform function runs with the platform's limits, so everything an app could ever do is written down in its
+platforms' settings and functions, which makes an app from someone else easy to review. Functions an app passes to
+a platform (callbacks) keep the app's limits. `app` is also an expression (`let r = app uses P { ... }` gives the
+block's value), two platforms can't offer the same name, and `Notes.offers` lists what a platform gives.
+
 ## sys
 
 `sys.os` (`"linux"`, `"windows"`, `"macos"`), `sys.arch`, `sys.args`, `sys.user`, `sys.home`, `sys.pid`,

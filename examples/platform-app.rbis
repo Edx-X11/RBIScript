@@ -1,0 +1,32 @@
+#!/usr/bin/env rbis
+// Roc-style platforms: the app below can only do what its platforms offer. Here it gets a folder of notes it may
+// read and add to, a way to print, and nothing else: no other files, no commands, no network.
+import rbi.rose
+
+let folder = fs.temp(dir: true)
+fs.write(folder / "monday.md", "- order filament\n- fix the weather board")
+fs.write(folder / "tuesday.md", "- VRChat meetup at 8\n- back up the world")
+
+platform Notes(read: [folder], write: [folder]) {
+    fn days() => select f.stem from f in fs.list(folder) where f.ext == "md" order by f.stem
+    fn note(day: String) => fs.read(folder / "{day}.md").lines()
+    fn add(day: String, item: String) { fs.append(folder / "{day}.md", "\n- {item}") }
+}
+
+platform Console {
+    fn heading(text: String) { print(rose.pink(text)) }
+    fn say(text: String) { print("  " + text) }
+}
+
+let count = app "planner" uses Notes, Console {
+    var total = 0
+    for day in days() {
+        heading(day)
+        for line in note(day) { say(line); total += 1 }
+    }
+    add("tuesday", "charge the headset")
+    try { fs.read(p"~/.ssh/config") } catch (CapabilityError e) { heading("the app can't wander off:"); say(e.message) }
+    total
+}
+print(rose.dim("{count} notes read; tuesday now has {fs.read(folder / "tuesday.md").lines().len()} lines"))
+fs.delete(folder, recursive: true)

@@ -374,10 +374,20 @@ public final class Interpreter {
                 rules.add(this, r, env);
                 return null;
             }
+            case Platform pf -> {
+                Platforms.declare(this, pf, env);
+                return null;
+            }
+            case App ap -> {
+                return Platforms.run(this, ap, env);
+            }
             case With w -> {
                 Object v = eval(w.value(), env);
                 if (v instanceof Caps.Set s) return Caps.narrow(s, () -> exec(w.body(), new Env(env)));
-                throw RbisException.type("with needs limits to work inside, like with caps(read: [...]) { }, not "
+                if (v instanceof xyz.etworks.rbiscript.lib.Environments.Spec s) {
+                    return xyz.etworks.rbiscript.lib.Environments.run(this, s, () -> exec(w.body(), new Env(env)));
+                }
+                throw RbisException.type("with needs caps(...) or env(...) to work inside, not "
                         + Values.typeName(v) + ".");
             }
             case Dialect d -> {
