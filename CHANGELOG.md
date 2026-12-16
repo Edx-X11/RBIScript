@@ -3,6 +3,16 @@
 Releases are numbered `<series>.<build>`; the series is `revision` in `pom.xml`. Every release is on the
 [releases page](https://github.com/Edx-X11/RBIScript/releases).
 
+## 0.8
+
+- **Capabilities**: `rbis --sandbox file.rbis` runs a script with no file, command, network or environment access,
+  and `--allow-read=`, `--allow-write=`, `--allow-run=`, `--allow-net=` and `--allow-env=` give back exactly what
+  it needs. `with caps(read: [...], run: [...]) { }` does the same for one block. Limits only narrow, and tasks,
+  timers, event handlers and functions made inside keep them. A limited `run` takes only plain commands from the
+  list (no `;`, `|`, `&&` or redirects slipping a second program in). `CapabilityError`s say what was refused and
+  what is allowed; `sys.caps` has `can`, `limited` and `describe`. CI checks the command-line sandbox.
+- Every file operation rbis does for a script now goes through one checked place (`Disk`).
+
 ## 0.7
 
 - **Dialects** (from Rebol): `#[ ... ]` blocks of words that mean nothing yet, and `dialect Name { phrases }` to

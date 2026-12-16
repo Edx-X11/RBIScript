@@ -65,7 +65,7 @@ final class Grains {
             o.fields.put("id", id);
             act = new Active(o);
             act.file = folder(in, cls) == null ? null : folder(in, cls).resolve(safe(id) + ".json");
-            if (act.file != null && Files.isRegularFile(act.file)) load(in, cls, act);
+            if (act.file != null && Disk.isRegularFile(act.file)) load(in, cls, act);
             reg.put(id, act);
             return act;
         }
@@ -93,7 +93,7 @@ final class Grains {
 
     private static void load(Interpreter in, RClass cls, Active act) {
         try {
-            if (!(Json.parse(Files.readString(act.file, StandardCharsets.UTF_8)) instanceof RTable t)) return;
+            if (!(Json.parse(Disk.readString(act.file, StandardCharsets.UTF_8)) instanceof RTable t)) return;
             for (Node.VarDecl f : cls.allFields()) {
                 if (f.name() == null || !t.has(f.name())) continue;
                 try {
@@ -120,8 +120,8 @@ final class Grains {
     private static List<Object> ids(Interpreter in, RClass cls) {
         TreeSet<String> ids = new TreeSet<>(registry(in, cls).keySet());
         Path dir = folder(in, cls);
-        if (dir != null && Files.isDirectory(dir)) {
-            try (var s = Files.list(dir)) {
+        if (dir != null && Disk.isDirectory(dir)) {
+            try (var s = Disk.list(dir)) {
                 for (Path p : s.toList()) {
                     String n = p.getFileName().toString();
                     if (!n.endsWith(".json")) continue;
@@ -139,7 +139,7 @@ final class Grains {
         Active act = registry(in, cls).remove(id);
         Path file = act != null ? act.file : folder(in, cls) == null ? null : folder(in, cls).resolve(safe(id) + ".json");
         try {
-            return (file != null && Files.deleteIfExists(file)) || act != null;
+            return (file != null && Disk.deleteIfExists(file)) || act != null;
         } catch (IOException e) {
             throw RbisException.of("StateError", "Couldn't forget " + cls.name + " " + id + ": " + e.getMessage());
         }

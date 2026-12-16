@@ -121,6 +121,10 @@ public sealed interface Node {
     record QuotedBlock(Pos pos, List<Node> items, List<Integer> lines, List<Integer> cols) implements Node {
     }
 
+    /** {@code with caps(read: [...]) { ... }}: runs the block with the value's limits (capabilities, for now). */
+    record With(Pos pos, Node value, Block body) implements Node {
+    }
+
     /** A bare word inside a quoted block. */
     record WordLit(Pos pos, String name) implements Node {
     }

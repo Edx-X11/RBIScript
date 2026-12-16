@@ -227,6 +227,46 @@ written, in the foreground, so you can try it first. `sys.service()` is the name
 
 `sys.services.render(file, for: :windows)` gives the files as a table (path → text), for checking them in a test.
 
+## Capabilities: what a script may touch
+
+A script you didn't write can be run with only the access you choose. Every file, command, web request and
+environment variable rbis touches for a script is checked first:
+
+```sh
+rbis --sandbox someone-elses.rbis                               # no files, commands, network or environment
+rbis --allow-read=~/Music --allow-run=ffmpeg tag-music.rbis     # read ~/Music and run ffmpeg, nothing else
+rbis --allow-net=api.github.com,*.etworks.xyz --allow-env=GITHUB_TOKEN release.rbis
+```
+
+`--allow-read` and `--allow-write` take folders (and everything under them), `--allow-run` program names,
+`--allow-net` host names (`*.etworks.xyz` covers the domain and its subdomains) and `--allow-env` variable names;
+a flag without `=` allows anything of its kind. Any `--allow-...` flag turns the sandbox on for the kinds it
+doesn't name.
+
+Inside a script, `with caps(...)` limits one block:
+
+```rbis
+with caps(read: [p"~/notes", p"plugins"], write: [p"~/notes/out"], run: ["pandoc"], net: []) {
+    import "plugins/formatter.rbis"           // whatever it does, it can only write to ~/notes/out
+    formatter.build()
+}
+```
+
+A kind that isn't named allows nothing, and `:all` allows anything of a kind. Limits only narrow: an inner `with` or
+`--allow-...` can't give back what an outer one took away. Tasks, timers, event handlers and functions made inside
+the block keep its limits wherever they run. Trying anything else is a `CapabilityError` that says what was refused
+and what is allowed; `sys.caps.can(:write, path)` asks first, `sys.caps.limited()` says whether any limits are on,
+and `sys.caps.describe()` lists them.
+
+With `run` limited, a command must be one plain program from the list: `;`, `&&`, `|`, `>`, `$( )` and backticks
+outside quotes are refused, so `` `echo hi; rm -rf ~` `` can't sneak a second program in, and `sudo` must be listed
+like any other program. Looking at a file (exists, size, listing a folder) counts as reading it, and a link inside an
+allowed folder can't lead outside it.
+
+This is RBIScript checking its own functions, not an operating-system sandbox: a program the script is allowed to
+run can do whatever that program can do, which is why programs are named one at a time. For a hard boundary around
+something you really don't trust, use a container or a separate user as well.
+
 ## sys
 
 `sys.os` (`"linux"`, `"windows"`, `"macos"`), `sys.arch`, `sys.args`, `sys.user`, `sys.home`, `sys.pid`,

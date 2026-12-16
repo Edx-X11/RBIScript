@@ -440,7 +440,7 @@ public final class Methods {
 
     static String readText(Path p) {
         try {
-            return Files.readString(p, StandardCharsets.UTF_8);
+            return Disk.readString(p, StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw io(p, e);
         }

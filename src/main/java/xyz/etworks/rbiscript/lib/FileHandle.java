@@ -21,7 +21,7 @@ final class FileHandle {
         try {
             switch (mode) {
                 case "r" -> {
-                    BufferedReader r = Files.newBufferedReader(p, StandardCharsets.UTF_8);
+                    BufferedReader r = Disk.newBufferedReader(p, StandardCharsets.UTF_8);
                     t.put("read_line", new NativeFn("read_line", a -> {
                         try {
                             return r.readLine();
@@ -50,10 +50,10 @@ final class FileHandle {
                     }));
                 }
                 case "w", "a" -> {
-                    if (p.getParent() != null) Files.createDirectories(p.getParent());
+                    if (p.getParent() != null) Disk.createDirectories(p.getParent());
                     BufferedWriter w = mode.equals("w")
-                            ? Files.newBufferedWriter(p, StandardCharsets.UTF_8)
-                            : Files.newBufferedWriter(p, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+                            ? Disk.newBufferedWriter(p, StandardCharsets.UTF_8)
+                            : Disk.newBufferedWriter(p, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
                     t.put("write", new NativeFn("write", a -> {
                         try {
                             for (Object o : a.pos) w.write(Values.str(o));

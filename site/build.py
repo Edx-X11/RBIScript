@@ -50,7 +50,7 @@ WIKI_LINKS["Home"] = "index.html"
 # ============================================================================================== highlighting
 
 KEYWORDS = set("""if else unless match for in while loop break continue return try catch finally throw defer using
-after spawn await expect on send rule when""".split())
+after spawn await expect on send rule when with""".split())
 # select ... from ... where ...: only keywords when they aren't a method name (.where, .select)
 QUERY = set("""select distinct from where group by into having order desc asc limit offset""".split())
 DECL = set("""let var const fn class struct enum interface impl type behavior view state script supervisor service fuzz grain dialect peg init body import as is
@@ -232,8 +232,8 @@ FEATURES = [
      "and no semicolons."),
     ("Built like C# and Java", "Braces, classes with <code>{ get; set; }</code> properties, interfaces, "
      "<code>try/catch</code>, <code>?.</code> and <code>??</code>. Write <code>int x</code> or <code>let x: Int</code>."),
-    ("Shell without the footguns", "<code>$ cmd</code> stops on failure, <code>`cmd`</code> captures output, and "
-     "<code>{values}</code> are quoted for you."),
+    ("Shell without the footguns", "<code>$ cmd</code> stops on failure, <code>{values}</code> are quoted for you, "
+     "and <code>rbis --sandbox</code> runs a script you don't trust with only what you allow."),
     ("Installers, done properly", "<code>pkg.install</code> knows pacman and the AUR (and apt, dnf, winget...), "
      "<code>hw.gpu()</code> finds the card, and <code>expect</code> answers interactive prompts."),
     ("Errors that help", "Every error underlines the exact spot and suggests a fix. Handle them with "

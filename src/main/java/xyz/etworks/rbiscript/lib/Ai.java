@@ -569,6 +569,7 @@ public final class Ai {
     }
 
     private static RTable post(String url, RTable body, Map<String, String> headers) {
+        Caps.net(URI.create(url));
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(180))
                 .header("Content-Type", "application/json")

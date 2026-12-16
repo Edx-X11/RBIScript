@@ -1,0 +1,28 @@
+false
+true
+read inside -> hello
+read outside -> no true
+list inside -> 1
+exists outside -> no true
+write inside -> ok
+write outside -> no true
+delete outside -> no true
+echo -> hi
+echo then more -> no true
+a pipe in quotes is fine -> a | b
+other program -> no true
+VAR=1 echo -> no true
+allowed env -> unset
+other env -> no true
+env.all hides the rest -> 0
+web -> no true
+can -> [true, false, true, true, false, false]
+a task keeps the limits -> true
+a task keeps the limits (outside) -> no true
+a timer keeps the limits -> false
+an inner with can't widen -> no true
+and anything it leaves out is off -> false
+a function made inside keeps its limits -> no true
+outside again -> true
+false
+caps() knows read, write, run, net and env, not speed.

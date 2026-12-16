@@ -35,17 +35,18 @@ public final class Fs {
 
     public static void write(Path p, String text, boolean append) {
         try {
-            if (p.getParent() != null) Files.createDirectories(p.getParent());
+            if (Caps.limited()) Caps.write(p); // name the file itself if it isn't allowed, not the temporary one
+            if (p.getParent() != null) Disk.createDirectories(p.getParent());
             if (append) {
-                Files.writeString(p, text, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+                Disk.writeString(p, text, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
                 return;
             }
             Path tmp = p.resolveSibling(p.getFileName() + ".tmp-rbis");
-            Files.writeString(tmp, text, StandardCharsets.UTF_8);
+            Disk.writeString(tmp, text, StandardCharsets.UTF_8);
             try {
-                Files.move(tmp, p, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+                Disk.move(tmp, p, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
             } catch (java.nio.file.AtomicMoveNotSupportedException e) {
-                Files.move(tmp, p, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                Disk.move(tmp, p, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (IOException e) {
             throw Methods.io(p, e);
@@ -54,14 +55,14 @@ public final class Fs {
 
     public static boolean delete(Path p, boolean recursive) {
         try {
-            if (!Files.exists(p, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return false;
-            if (Files.isDirectory(p, java.nio.file.LinkOption.NOFOLLOW_LINKS) && recursive) {
-                try (Stream<Path> walk = Files.walk(p)) {
-                    for (Path q : walk.sorted(Comparator.reverseOrder()).toList()) Files.delete(q);
+            if (!Disk.exists(p, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return false;
+            if (Disk.isDirectory(p, java.nio.file.LinkOption.NOFOLLOW_LINKS) && recursive) {
+                try (Stream<Path> walk = Disk.walk(p)) {
+                    for (Path q : walk.sorted(Comparator.reverseOrder()).toList()) Disk.delete(q);
                 }
                 return true;
             }
-            Files.delete(p);
+            Disk.delete(p);
             return true;
         } catch (java.nio.file.DirectoryNotEmptyException e) {
             throw RbisException.of("IOError", p + " isn't empty.").error.hint("Pass recursive: true to delete everything in it.").raise();
@@ -71,7 +72,7 @@ public final class Fs {
     }
 
     public static List<Object> list(Path dir) {
-        try (Stream<Path> s = Files.list(dir)) {
+        try (Stream<Path> s = Disk.list(dir)) {
             List<Object> out = new ArrayList<>();
             for (Path p : s.sorted().toList()) out.add(new RPath(p));
             return out;
@@ -85,7 +86,7 @@ public final class Fs {
         PathMatcher m = FileSystems.getDefault().getPathMatcher("glob:" + pattern);
         List<Object> out = new ArrayList<>();
         try {
-            Files.walkFileTree(dir, new SimpleFileVisitor<>() {
+            Disk.walkFileTree(dir, new SimpleFileVisitor<>() {
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
                     if (m.matches(dir.relativize(file))) out.add(new RPath(file));
@@ -108,7 +109,7 @@ public final class Fs {
     public static List<Object> walk(Path dir) {
         List<Object> out = new ArrayList<>();
         try {
-            Files.walkFileTree(dir, new SimpleFileVisitor<>() {
+            Disk.walkFileTree(dir, new SimpleFileVisitor<>() {
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
                     RTable t = new RTable();
@@ -133,7 +134,7 @@ public final class Fs {
     }
 
     public static String sha256(Path p) {
-        try (InputStream in = Files.newInputStream(p)) {
+        try (InputStream in = Disk.newInputStream(p)) {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             byte[] buf = new byte[1 << 16];
             int n;

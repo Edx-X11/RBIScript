@@ -374,6 +374,12 @@ public final class Interpreter {
                 rules.add(this, r, env);
                 return null;
             }
+            case With w -> {
+                Object v = eval(w.value(), env);
+                if (v instanceof Caps.Set s) return Caps.narrow(s, () -> exec(w.body(), new Env(env)));
+                throw RbisException.type("with needs limits to work inside, like with caps(read: [...]) { }, not "
+                        + Values.typeName(v) + ".");
+            }
             case Dialect d -> {
                 env.define(d.name(), new RDialect(d, env), false);
                 return null;
@@ -606,6 +612,7 @@ public final class Interpreter {
                 }
             }
             case EnvVar e -> {
+                Caps.env(e.name());
                 return getenv(e.name());
             }
             case SelfRef s -> {
@@ -1155,6 +1162,18 @@ public final class Interpreter {
     /** Calls a script function: binds arguments to parameters, checks types, runs defers. */
     public Object callFunction(RFunction f, CallArgs a) {
         Gil.checkpoint();
+        if (f.caps != null && f.caps != Caps.current()) { // keep the limits it was made with, on top of these
+            List<Caps.Set> both = new ArrayList<>(f.caps);
+            List<Caps.Set> here = Caps.current();
+            if (here != null) for (Caps.Set s : here) if (!both.contains(s)) both.add(s);
+            List<Caps.Set> merged = List.copyOf(both);
+            RFunction plain = f;
+            return Caps.with(merged, () -> callFunctionLimited(plain, a));
+        }
+        return callFunctionLimited(f, a);
+    }
+
+    private Object callFunctionLimited(RFunction f, CallArgs a) {
         if (f.self != null && f.self.cls.kind.equals("grain")) return Grains.call(this, f, a, () -> callPlain(f, a));
         return callPlain(f, a);
     }
@@ -1423,9 +1442,11 @@ public final class Interpreter {
         pendingTimers.incrementAndGet();
         timer.onCancel = pendingTimers::decrementAndGet;
         Source src = source();
+        List<Caps.Set> limits = Caps.current(); // a timer keeps the limits of the code that set it
         timer.future = scheduler().schedule(() -> {
             if (!timer.claim()) return; // cancelled just now
             Thread.ofVirtual().start(() -> {
+                Caps.set(limits); // this thread was started by the timer thread, so it gets them here
                 Gil.acquire();
                 CURRENT.set(this);
                 FRAMES.get().push(new Frame(label, src));
@@ -1569,7 +1590,7 @@ public final class Interpreter {
         if (cached != null) return cached;
         String text;
         try {
-            text = Files.readString(p, StandardCharsets.UTF_8);
+            text = Disk.readString(p, StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw RbisException.of("ImportError", "Can't read " + p + ": " + e.getMessage());
         }

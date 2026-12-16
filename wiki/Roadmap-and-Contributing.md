@@ -15,6 +15,7 @@
 - Udon-inspired behaviors (events by name, `@synced` + `sync()`, ownership), Papyrus-style `script`s with timers and
   system events (power, network, USB, VR headsets, disk space), Erlang-style `supervisor`s with three
   strategies, `fs.watch`, text-drawn views, class `state`s, `@wrap`
+- Capabilities: `rbis --sandbox`, `--allow-read/write/run/net/env` and `with caps(...) { }`
 - Rebol-style `dialect`s and `#[ ]` blocks, with `net.rules` (nftables and ufw) and `ui.render` built in
 - SQL-like `select ... from ... where` queries (with `group by`, `having`, `order by`, `limit`), Lucid-style `pre(x)`
   and Inform-style `rule "..." when ... { }`
@@ -29,8 +30,8 @@
 These came from E_DX's ideas list. They're **not in rbis yet**; this is the order they're likely to arrive.
 
 **Next**
-- Capabilities (`cap<ReadOnly, "/var/health">`)
-- Nix-style `with env(packages: [...])`
+- Nix-style `with env(packages: [...])`: the programs a block needs, installed or found first
+- Capability values to pass to functions (`cap<ReadOnly, "/var/health">`)
 
 **Later**
 - Roc-style platforms

@@ -102,6 +102,15 @@ public final class Parser {
                 case "supervisor" -> {
                     if (peek(1).kind() == Kind.IDENT) return supervisorDecl();
                 }
+                case "with" -> {
+                    if (peek(1).kind() == Kind.IDENT && !peek(1).isOp("=")) {
+                        Token w = next();
+                        Node value = condition();
+                        skipNewlines();
+                        if (!peek().isOp("{")) throw err(peek(), "Expected a block { ... } after with " + "...", "For example: with caps(read: [p\"~/notes\"]) { ... }");
+                        return new With(pos(w), value, block());
+                    }
+                }
                 case "dialect" -> {
                     if (peek(1).kind() == Kind.IDENT && (peek(2).isOp("{") || peek(2).kind() == Kind.NEWLINE)) return dialectDecl();
                 }

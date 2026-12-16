@@ -1,0 +1,56 @@
+// Capabilities: with caps(...) { } limits a block and everything it starts.
+var saved_fn = nil
+let root = fs.temp(dir: true)
+let notes = root / "notes"
+let out = root / "out"
+fs.write(notes / "a.txt", "hello")
+fs.mkdir(out)
+
+fn tryit(label: String, f) {
+    try {
+        print(label, "->", f())
+    } catch (CapabilityError e) {
+        print(label, "-> no", e.message.contains("may not") or e.message.contains("plain commands"))
+    }
+}
+
+print(sys.caps.limited())
+with caps(read: [notes], write: [out], run: ["echo"], net: ["*.etworks.xyz"], env: ["RBIS_TEST_VAR"]) {
+    print(sys.caps.limited())
+    tryit("read inside", () => fs.read(notes / "a.txt"))
+    tryit("read outside", () => fs.read(root / "notes" / ".." / "elsewhere.txt"))
+    tryit("list inside", () => fs.list(notes).len())
+    tryit("exists outside", () => fs.exists(root))
+    tryit("write inside", () => { fs.write(out / "x.txt", "hi"); "ok" })
+    tryit("write outside", () => { fs.write(notes / "x.txt", "hi"); "wrote" })
+    tryit("delete outside", () => fs.delete(notes / "a.txt"))
+    tryit("echo", () => `echo hi`.out.trim())
+    tryit("echo then more", () => `echo hi && echo there`.out)
+    tryit("a pipe in quotes is fine", () => `echo "a | b"`.out.trim())
+    tryit("other program", () => `whoami`.out)
+    tryit("VAR=1 echo", () => `X=1 echo hi`.out)
+    tryit("allowed env", () => env.get("RBIS_TEST_VAR", "unset"))
+    tryit("other env", () => $HOME)
+    tryit("env.all hides the rest", () => env.all().keys().filter(k => k != "RBIS_TEST_VAR").len())
+    tryit("web", () => http.get("https://example.com").status)
+    tryit("can", () => [sys.caps.can(:read, notes / "a.txt"), sys.caps.can(:write, notes), sys.caps.can(:run, "echo"),
+                        sys.caps.can(:net, "api.etworks.xyz"), sys.caps.can(:net, "etworks.xyz.evil.com"), sys.caps.can(:env, "HOME")])
+    let t = spawn { fs.exists(root / "notes" / "a.txt") }
+    tryit("a task keeps the limits", () => await t)
+    let t2 = spawn { fs.exists(root) }
+    tryit("a task keeps the limits (outside)", () => await t2)
+    var timer_saw = nil
+    after 5.ms => { timer_saw = sys.caps.can(:read, root) }
+    sleep(60.ms)
+    tryit("a timer keeps the limits", () => timer_saw)
+    with caps(read: :all, write: :all) {
+        tryit("an inner with can't widen", () => fs.exists(root))
+        tryit("and anything it leaves out is off", () => sys.caps.can(:run, "echo"))
+    }
+    saved_fn = () => fs.exists(root)
+}
+tryit("a function made inside keeps its limits", () => saved_fn())
+tryit("outside again", () => fs.exists(root))
+print(sys.caps.limited())
+try { caps(read: [], speed: 3) } catch (ValueError e) { print(e.message) }
+fs.delete(root, recursive: true)

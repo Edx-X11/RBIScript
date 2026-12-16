@@ -52,9 +52,9 @@ public final class State {
         if (st != null) return st;
         st = new Store();
         st.saved = new RTable();
-        if (Files.isRegularFile(key)) {
+        if (Disk.isRegularFile(key)) {
             try {
-                if (Json.parse(Files.readString(key, StandardCharsets.UTF_8)) instanceof RTable t) st.saved = t;
+                if (Json.parse(Disk.readString(key, StandardCharsets.UTF_8)) instanceof RTable t) st.saved = t;
             } catch (IOException | RbisException e) {
                 in.err.println(in.colour("#f0a359", "rbis: couldn't read saved state from " + key + " (" + e.getMessage()
                         + "); starting fresh."));
@@ -161,10 +161,10 @@ public final class State {
 
     void write(Path f, RTable values) {
         try {
-            Files.createDirectories(f.getParent());
-            Path tmp = Files.createTempFile(f.getParent(), f.getFileName().toString(), ".part");
-            Files.writeString(tmp, Json.stringify(values, true) + "\n", StandardCharsets.UTF_8);
-            Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            Disk.createDirectories(f.getParent());
+            Path tmp = Disk.createTempFile(f.getParent(), f.getFileName().toString(), ".part");
+            Disk.writeString(tmp, Json.stringify(values, true) + "\n", StandardCharsets.UTF_8);
+            Disk.move(tmp, f, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
             throw RbisException.of("StateError", "Couldn't save the script's state to " + f + ": " + e.getMessage());
         }
@@ -184,7 +184,7 @@ public final class State {
         st.saved = s;
         if (s.size() == 0) {
             try {
-                Files.deleteIfExists(file());
+                Disk.deleteIfExists(file());
             } catch (IOException e) {
                 throw RbisException.of("StateError", "Couldn't delete " + file() + ": " + e.getMessage());
             }
@@ -214,7 +214,7 @@ public final class State {
     public List<Object> restore(Path f) {
         RTable values;
         try {
-            if (!(Json.parse(Files.readString(f, StandardCharsets.UTF_8)) instanceof RTable t)) {
+            if (!(Json.parse(Disk.readString(f, StandardCharsets.UTF_8)) instanceof RTable t)) {
                 throw RbisException.of("StateError", f + " isn't a snapshot.");
             }
             values = t;

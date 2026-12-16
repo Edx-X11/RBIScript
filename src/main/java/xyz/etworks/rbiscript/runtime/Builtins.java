@@ -23,6 +23,10 @@ public final class Builtins {
 
     public static void install(Interpreter in) {
         Env g = in.globals;
+        def(g, "caps", a -> { // caps(read: [...], write: [...], run: [...], net: [...], env: [...]) for with caps(...) { }
+            if (a.size() > 0) throw RbisException.type("caps() takes named lists: caps(read: [p\"~/notes\"], net: [\"etworks.xyz\"]).");
+            return Caps.of(in, a.named, "with caps(...)");
+        });
         def(g, "print", a -> {
             String sep = Values.str(a.named("sep", " "));
             String end = Values.str(a.named("end", "\n"));
