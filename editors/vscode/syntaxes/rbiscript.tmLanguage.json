@@ -184,7 +184,7 @@
           }
         },
         {
-          "match": "\\b(class|struct|enum|interface|impl|type|behavior|view|state)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "\\b(class|struct|enum|interface|impl|type|behavior|view|state|script|supervisor)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
               "name": "storage.type.rbis"

@@ -53,6 +53,9 @@ public final class Interpreter {
         return s.matches("[A-Za-z_][A-Za-z0-9_]*");
     }
     private final AtomicInteger pendingTimers = new AtomicInteger();
+    /** Things that keep a program running after its last line: supervisors and scripts listening for system events. */
+    public final AtomicInteger keepAlive = new AtomicInteger();
+    public final Events events = new Events(this);
     private ScheduledExecutorService scheduler;
     public Source mainSource;
 
@@ -143,7 +146,7 @@ public final class Interpreter {
     }
 
     public void waitForTimers() {
-        while (pendingTimers.get() > 0) Gil.sleep(10);
+        while (pendingTimers.get() > 0 || keepAlive.get() > 0) Gil.sleep(10);
     }
 
     public Frame frame() {
@@ -162,6 +165,16 @@ public final class Interpreter {
         }
         Object last = null;
         for (Node n : stmts) {
+            if (n instanceof ClassDecl cd && cd.kind().equals("script")) {
+                // Papyrus-style scripts start where they're written, once everything above has run
+                Binding b = env.vars.get(cd.name());
+                if (b != null && b.value instanceof RClass c && c.instance == null) {
+                    Frame f = frame();
+                    if (f != null) f.line = n.pos().line();
+                    c.instance = (RObject) instantiate(c, CallArgs.of(this));
+                }
+                continue;
+            }
             if (n instanceof FnDecl || n instanceof ClassDecl || n instanceof EnumDecl || n instanceof InterfaceDecl
                     || n instanceof TypeAlias) {
                 continue;
@@ -331,6 +344,11 @@ public final class Interpreter {
             }
             case Expect x -> {
                 return Expecter.run(this, x, env);
+            }
+            case Supervisor sv -> {
+                RTable handle = Supervisors.start(this, sv, env);
+                env.vars.put(sv.name(), new Binding(handle, false, null, "supervisor"));
+                return handle;
             }
             case ShellLine s -> {
                 String cmd = buildCommand(s.parts(), env);
@@ -695,6 +713,16 @@ public final class Interpreter {
             }
             case Pipe p -> {
                 return pipe(p, env);
+            }
+            case PegLit p -> {
+                Env pegEnv = new Env(env);
+                Peg.define(pegEnv);
+                List<Peg> parts = new ArrayList<>();
+                for (Entry e : p.parts()) {
+                    Peg part = Peg.of(eval(e.value(), pegEnv));
+                    parts.add(e.key() == null ? part : new Peg.Label(e.key(), part));
+                }
+                return parts.size() == 1 ? parts.get(0) : new Peg.Seq(parts);
             }
             case Block b -> {
                 return execStatements(b.stmts(), new Env(env));
@@ -1105,8 +1133,10 @@ public final class Interpreter {
         } finally {
             obj.initialising = false;
         }
-        RFunction start = cls.event("start");
-        if (start != null) callFunction(start.bind(obj), CallArgs.of(this));
+        for (String ev : List.of("start", "init")) {
+            RFunction start = cls.event(ev);
+            if (start != null) callFunction(start.bind(obj), CallArgs.of(this));
+        }
         return obj;
     }
 
@@ -1174,19 +1204,31 @@ public final class Interpreter {
             Gil.sleep(ms);
             throw BreakSignal.INSTANCE;
         }
+        return schedule(ms, "after " + ms + " ms", () -> {
+            if (a.action() instanceof Block b) execStatements(b.stmts(), new Env(env));
+            else eval(a.action(), env);
+        });
+    }
+
+    /**
+     * Runs {@code body} once after {@code ms}, on its own virtual thread under the lock. The program waits for it
+     * before ending, unless it's cancelled. Errors are reported, not thrown (there's nobody to throw them to).
+     */
+    public RTimer schedule(long ms, String label, Runnable body) {
         RTimer timer = new RTimer(ms);
         pendingTimers.incrementAndGet();
+        timer.onCancel = pendingTimers::decrementAndGet;
         Source src = source();
         timer.future = scheduler().schedule(() -> {
+            if (!timer.claim()) return; // cancelled just now
             Thread.ofVirtual().start(() -> {
                 Gil.acquire();
                 CURRENT.set(this);
-                FRAMES.get().push(new Frame("after " + ms + " ms", src));
+                FRAMES.get().push(new Frame(label, src));
                 try {
-                    if (a.action() instanceof Block b) execStatements(b.stmts(), new Env(env));
-                    else eval(a.action(), env);
+                    body.run();
                 } catch (RbisException e) {
-                    ErrorPrinter.print(this, e.error, "in an after timer");
+                    ErrorPrinter.print(this, e.error, "in " + label);
                 } catch (ReturnSignal | BreakSignal | ContinueSignal ignored) {
                     // nothing to return to
                 } finally {
@@ -1196,17 +1238,12 @@ public final class Interpreter {
                 }
             });
         }, ms, TimeUnit.MILLISECONDS);
-        // a cancelled timer no longer keeps the program waiting
-        Thread.ofVirtual().start(() -> {
-            try {
-                timer.future.get();
-            } catch (java.util.concurrent.CancellationException e) {
-                pendingTimers.decrementAndGet();
-            } catch (Exception ignored) {
-                // finished normally: the task itself counted down
-            }
-        });
         return timer;
+    }
+
+    /** Runs {@code body} now on a new virtual thread under the lock (for event deliveries from other threads). */
+    public void runLater(String label, Runnable body) {
+        schedule(0, label, body);
     }
 
     private Object spawn(Spawn s, Env env) {

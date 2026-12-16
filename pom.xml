@@ -6,7 +6,7 @@
 
   <groupId>xyz.etworks</groupId>
   <artifactId>rbiscript</artifactId>
-  <!-- CI sets the release version: mvn -Drevision=0.1.12 package. Local builds say 0.1-dev. -->
+  <!-- CI sets the release version: mvn -Drevision=0.2.12 package. Local builds say 0.2-dev. -->
   <version>${revision}</version>
   <packaging>jar</packaging>
 
@@ -26,7 +26,7 @@
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-    <revision>0.1-dev</revision>
+    <revision>0.2-dev</revision>
     <main.class>xyz.etworks.rbiscript.Main</main.class>
     <skipTests>false</skipTests>
   </properties>

@@ -41,7 +41,8 @@ jobs:
           java -jar target/rbis.jar --no-color check examples/*.rbis
           java -jar target/rbis.jar --no-color examples/tour.rbis
           java -jar target/rbis.jar --no-color examples/heart-monitor.rbis
-          java -jar target/rbis.jar --no-color examples/vrchat-door.rbis
+          java -jar target/rbis.jar --no-color examples/events.rbis
+          java -jar target/rbis.jar --no-color examples/parse-logs.rbis
       - name: Build the website (no deploy)
         if: runner.os == 'Linux'
         run: |

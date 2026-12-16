@@ -86,6 +86,22 @@ bar.done()
 term.bold("x")  term.dim("x")  term.italic("x")  term.underline("x")  term.clear()  term.width()
 ```
 
+## events
+
+Named events between parts of a program, and from the system. See [[Behaviors, scripts and views|Behaviors-Views-and-States]].
+
+```rbis
+events.on(:deploy_done) { |version| print("deployed {version}") }   // returns a function that stops listening
+events.send(:deploy_done, "0.2.1")                                  // delivers now; returns how many got it
+let v = events.wait(:deploy_done, timeout: 30.sec)                  // the next one, or null
+events.system                                                       // the events the system sends by itself
+```
+
+## net
+
+`net.online()`, `net.wait_for_link(timeout: 10.sec)`, `net.local_ip()` and `net.interfaces()` (name, up,
+loopback, addresses).
+
 ## env
 
 `env.get(name, default)`, `env.set(name, value)`, `env.has(name)`, `env.all()`. `$NAME` reads one directly.

@@ -198,31 +198,23 @@ public final class Builtins {
         for (String kind : RError.PARENTS.keySet()) errorCtor(g, kind);
         errorCtor(g, "Error");
 
-        // VRChat behavior helpers: a local, single-player simulator
-        def(g, "sync", a -> {
-            if (a.get(0) instanceof RObject o) {
-                o.syncs++;
-                o.dirty.clear();
-            }
-            return null;
-        });
+        // Udon-inspired object helpers: publish @synced changes, ownership between tasks, events by name
+        def(g, "sync", a -> Behaviors.sync(in, a.get(0)));
         alias(g, "request_serialization", "sync");
+        def(g, "observe", a -> Behaviors.observe(a.get(0), a.fnArg(1)));
         def(g, "take_ownership", a -> {
-            if (a.get(0) instanceof RObject o) o.owned = true;
+            if (a.get(0) instanceof RObject o) o.owner = Thread.currentThread();
             return null;
         });
         def(g, "release_ownership", a -> {
-            if (a.get(0) instanceof RObject o) o.owned = false;
+            if (a.get(0) instanceof RObject o && o.owner == Thread.currentThread()) o.owner = null;
             return null;
         });
-        def(g, "is_owner", a -> a.get(0) instanceof RObject o ? o.owned : Boolean.TRUE);
+        def(g, "is_owner", a -> a.get(0) instanceof RObject o ? o.owner == Thread.currentThread() : Boolean.TRUE);
+        def(g, "owner_of", a -> a.get(0) instanceof RObject o && o.owner != null ? o.owner.getName() : null);
         def(g, "emit", a -> {
-            Object target = a.get(0);
-            if (!(target instanceof RObject o)) throw RbisException.type("emit(obj, :event, ...) needs an object first.");
-            Object ev = a.get(1);
-            RFunction h = o.event(ev instanceof Sym s ? s.name : Values.str(ev));
-            if (h == null) return null;
-            return in.callFunction(h.bind(o), new CallArgs(in, new ArrayList<>(a.pos.subList(2, a.size())), a.named, a.block));
+            if (!(a.get(0) instanceof RObject o)) throw RbisException.type("emit(obj, :event, ...) needs an object first.");
+            return Behaviors.emit(in, o, a.get(1), new ArrayList<>(a.pos.subList(2, a.size())), a.named, a.block);
         });
 
         Ui.install(in, g);

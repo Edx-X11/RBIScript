@@ -58,6 +58,7 @@ public final class Values {
         if (v instanceof RTimer) return "Timer";
         if (v instanceof RPointer) return "Pointer";
         if (v instanceof UINode) return "View";
+        if (v instanceof Peg) return "Peg";
         return v.getClass().getSimpleName();
     }
 

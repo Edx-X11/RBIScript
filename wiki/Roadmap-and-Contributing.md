@@ -1,6 +1,6 @@
 # Roadmap and contributing
 
-## In 0.1 (works today)
+## Works today
 
 - The language: gradual types in both styles, structs, classes with properties and `priv`, interfaces (named and by
   shape), enums and `match`, unions, literal and range types, `T?`, `T!E` with `?` and `or`, lambdas, `_`
@@ -8,7 +8,9 @@
   `defer`, `using`, imports of modules and files
 - Shell: `$` lines, backticks, safe quoting, `expect`, packages (pacman/AUR and others), hardware, processes, `@sysfs`
 - Concurrency: `spawn`/`await`, channels, coroutines, `after`
-- Behaviors (local simulator), text-drawn views, class `state`s, `@wrap`
+- Udon-inspired behaviors (events by name, `@synced` + `sync()`, ownership), Papyrus-style `script`s with timers and
+  system events, Erlang-style `supervisor`s, text-drawn views, class `state`s, `@wrap`
+- Janet-style `peg { }` grammars
 - RBI modules: rose, crate (.rbicrate v1.0), weather, baafetch
 - Tools: the prompt, `rbis check`, `rbis test` with `test`/`bench` blocks, friendly errors, the VS Code extension
 
@@ -19,13 +21,10 @@ These came from E_DX's ideas list. They're **not in rbis yet**; this is the orde
 **Next**
 - `rbi script file.rbis`: run RBIScript from inside rbi.jar
 - An AUR package (`rbiscript-bin`) and the VS Code extension on Open VSX
-- PEG grammars, Janet-style: `peg { bpm: capture(digits), ... }`
-- Papyrus-style `script` blocks with `register_timer` and `register_event`
-- `supervisor` blocks that restart crashed tasks, Erlang-style
 - A language server (completion, go-to-definition, errors as you type)
+- More supervisor strategies (`:one_for_all`, `:rest_for_one`) and more system events
 
 **Later**
-- Compile `behavior` blocks to UdonSharp for real VRChat worlds (and RBI-UnX-WorldTools)
 - A graphical view renderer for RBI OS apps
 - `service` blocks that become systemd units and udev rules
 - Rebol-style dialects (`ui.render [...]`, `os.net.rules [...]`) and SQL-like `select ... from ... where`

@@ -1,0 +1,73 @@
+// Janet-style PEG grammars
+let sensor_peg = peg {
+    bpm: capture(digits),
+    space, "bpm", space,
+    status: "[" + capture(word) + "]"
+}
+let data = sensor_peg.match("78 bpm [resting]")
+print(data.bpm, data.status)
+print(sensor_peg.match("fast bpm [running]"))
+let pairs = peg { sep_by(capture(word) + "=" + capture(until("," | end)), ",") }
+print(pairs.match("a=1,b=two").list)
+let ip = peg { "ip ", address: capture(ipv4) }
+print(ip.find("my ip 10.0.0.2 ok").address)
+print(peg { capture(int) }.find_all("a 1 b -22 c 333").map(_[0]))
+print(peg { capture(digits) }.replace("a1b22", m => "<{m[0]}>"))
+print(peg { !digit + any }.test("x"), peg { "ab" * 2 }.test("abab"), peg { "yes" | "no" }.test("maybe"))
+
+// Erlang-style supervisors
+var fails = 0
+fn flaky() {
+    fails += 1
+    if fails < 3 { throw IOError("sensor glitch {fails}") }
+    print("flaky ok after", fails, "tries")
+}
+supervisor Health(max_restarts: 5) {
+    spawn flaky()
+}
+print(Health.wait(), Health.restarts())
+
+fn always_broken() { throw ValueError("nope") }
+supervisor Doomed(max_restarts: 2, within: 10.sec) {
+    spawn always_broken()
+}
+print(Doomed.wait())
+
+// Udon-inspired objects: events by name, @synced changes, ownership
+behavior Lamp {
+    @synced var on = false
+    @synced var colour = :rose
+    @networked fn flash() => print("flash!")
+    on toggle() { on = !on }
+}
+let lamp = Lamp()
+let seen = []
+let stop = lamp.observe { |changes| seen.push(changes.keys()) }
+lamp.emit(:toggle)
+lamp.colour = :gold
+print(lamp.sync())
+lamp.emit(:flash)
+print(seen, is_owner(lamp))
+let other = spawn is_owner(lamp)
+print(await other)
+stop()
+
+// Papyrus-style scripts: start where written, timers and named events
+var ticks = 0
+script Watcher {
+    @prop var interval = 20.ms
+    on init {
+        print("watcher up")
+        self.register_timer(interval)
+        self.register_event(:demo_unplugged)
+    }
+    on timer {
+        ticks += 1
+        print("tick", ticks)
+        self.register_timer(interval) if ticks < 3
+    }
+    on event(:demo_unplugged, int pct) {
+        print("unplugged at {pct}%")
+    }
+}
+print("delivered to", events.send(:demo_unplugged, 42))

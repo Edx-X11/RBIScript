@@ -38,7 +38,10 @@ shell-first so it can replace bash for RBI OS installers and tools. The interpre
 | Lua | tables that are list and map at once, coroutines |
 | Go | `spawn`, channels and `<-`, `defer` |
 | Swift | `view`/`body`, `@state`, units of measure, `p"paths"` |
-| Udon (VRChat) | `behavior`, `on` events, `@synced`, `on_change`, `after 5.sec =>`, `@networked` |
+| Udon (VRChat) | ideas only: `behavior`, `on` events, events by name, `@synced` + `sync()`, ownership, `on_change`, `after 5.sec =>` |
+| Papyrus | `script` blocks, `register_timer`, `register_event`, `@prop` |
+| Erlang | `supervisor` blocks |
+| Janet | `peg { }` grammars |
 | Nushell / PowerShell | command results with `.out`/`.err`/`.code`, processes as objects |
 | Elm / Gleam | friendly error reports |
 | Zig / C | `unsafe`, raw pointers, `asm!`, sized integers (checked, but need a native target to run) |

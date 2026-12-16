@@ -35,8 +35,8 @@ GUIDE = [  # (wiki file, page, nav title, description)
      "RBIScript's built-in functions and modules: strings, lists, json, http, time, math and terminal questions."),
     ("RBI-Modules.md", "rbi-modules.html", "RBI modules",
      "E_DX Rose colours, .rbicrate archives, EDX Live Weather and baafetch, built into RBIScript."),
-    ("Behaviors-Views-and-States.md", "engines.html", "Behaviors & views",
-     "VRChat-style behaviors with a local simulator, SwiftUI-style views drawn in the terminal, and class states."),
+    ("Behaviors-Views-and-States.md", "engines.html", "Behaviors & scripts",
+     "Event-driven code: behaviors with ideas from Udon, Papyrus-style scripts, Erlang-style supervisors, SwiftUI-style views and class states."),
     ("Errors-and-Testing.md", "testing.html", "Errors & tests",
      "Friendly errors, try/catch, ? and or fallbacks, defer, and rbis test with test and bench blocks."),
     ("Grammar-and-Internals.md", "internals.html", "Internals",
@@ -51,7 +51,7 @@ WIKI_LINKS["Home"] = "index.html"
 
 KEYWORDS = set("""if else unless match for in while loop break continue return try catch finally throw defer using
 after spawn await expect on send""".split())
-DECL = set("""let var const fn class struct enum interface impl type behavior view state init body import as is
+DECL = set("""let var const fn class struct enum interface impl type behavior view state script supervisor peg init body import as is
 implements extends static pub priv readonly mut unsafe coroutine chan test bench new and or not timeout""".split())
 TYPES = set("""Int Float String Bool List Map Table Any Void Symbol Path Fn Tuple Range Dec int float string str bool
 list map table any void dec u8 u16 u32 u64 i8 i16 i32 i64 f32 f64""".split())
@@ -130,7 +130,9 @@ def render_markdown(text: str) -> str:
         return f"\n{key}\n"
 
     text = FENCE.sub(stash, text)
-    text = re.sub(r"\[\[([^\]|]+)\|([^\]]+)\]\]", lambda m: f"[{m.group(2)}]({WIKI_LINKS.get(m.group(1), '#')})", text)
+    # GitHub wiki style: [[Link text|Page-Name]]
+    text = re.sub(r"\[\[([^\]|]+)\|([^\]]+)\]\]",
+                  lambda m: f"[{m.group(1)}]({WIKI_LINKS.get(m.group(2).replace('-', ' '), '#')})", text)
     text = re.sub(r"\[\[([^\]]+)\]\]", lambda m: f"[{m.group(1)}]({WIKI_LINKS.get(m.group(1), '#')})", text)
     body = markdown.markdown(text, extensions=["tables", "fenced_code", "sane_lists", "toc"],
                              extension_configs={"toc": {"permalink": False}})
@@ -233,12 +235,14 @@ FEATURES = [
      "<code>hw.gpu()</code> finds the card, and <code>expect</code> answers interactive prompts."),
     ("Errors that help", "Every error underlines the exact spot and suggests a fix. Handle them with "
      "<code>try</code>, <code>?</code> or <code>or { }</code>."),
-    ("Concurrency built in", "<code>spawn</code>/<code>await</code>, Go channels, Lua coroutines and Udon-style "
-     "<code>after 5.sec =&gt;</code>."),
+    ("Concurrency built in", "<code>spawn</code>/<code>await</code>, Go channels, Lua coroutines, "
+     "<code>after 5.sec =&gt;</code> and supervisors that restart failed tasks."),
     ("RBIndustries inside", "<code>.rbicrate</code> archives, EDX Live Weather, baafetch and E_DX Rose colours, "
      "ready to use."),
-    ("VRChat-shaped", "<code>behavior</code> blocks with <code>on interact</code>, <code>@synced</code> fields and "
-     "<code>on_change</code>, run in a local simulator."),
+    ("Event-driven", "Ideas from Udon (events by name, <code>@synced</code> + <code>sync()</code>), Papyrus-style "
+     "<code>script</code>s woken by timers and power or network events, and class states."),
+    ("Parsing without regex soup", "Janet-style <code>peg { }</code> grammars with named captures read like the "
+     "text they match."),
     ("Small and tested", "One <code>rbis.jar</code>, no dependencies, Java 21. <code>rbis test</code> and "
      "<code>test \"...\" { }</code> blocks are built in."),
 ]
@@ -287,13 +291,18 @@ let cfg = read_config("app.json") or { Config.default() }'''),
     on "Command (m for help):" => send "g\\n"
     on "Command (m for help):" => send "w\\n"
 }'''),
-    ("A VRChat door, sketched", '''behavior DoorController {
-    @synced var is_open: Bool = false on_change(open) {
-        animate_door(open)
+    ("Parsers that read like the text", '''let sensor = peg {
+    bpm: capture(digits),
+    space, "bpm", space,
+    status: "[" + capture(word) + "]"
+}
+sensor.match("78 bpm [resting]").status   // "resting"'''),
+    ("A script that wakes on events", '''script BatteryWatcher {
+    on init {
+        self.register_event(:power_cable_unplugged)
     }
-    on interact(player: Player) {
-        is_open = !is_open
-        sync(self)
+    on event(:power_cable_unplugged) {
+        $ powerprofilesctl set power-saver
     }
 }'''),
 ]

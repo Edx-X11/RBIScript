@@ -89,8 +89,11 @@ public final class Parser {
                 case "fn" -> {
                     if (peek(1).kind() == Kind.IDENT) return fnDecl(decorators, vis, isStatic);
                 }
-                case "class", "struct", "behavior", "view" -> {
+                case "class", "struct", "behavior", "view", "script" -> {
                     if (peek(1).kind() == Kind.IDENT) return classDecl(decorators);
+                }
+                case "supervisor" -> {
+                    if (peek(1).kind() == Kind.IDENT) return supervisorDecl();
                 }
                 case "interface" -> {
                     if (peek(1).kind() == Kind.IDENT) return interfaceDecl();
@@ -464,11 +467,20 @@ public final class Parser {
                 next();
                 String event = ident("an event name");
                 List<Param> ps = List.of();
-                if (peek().isOp("(")) {
+                if (event.equals("event") && peek().isOp("(") && peek(1).kind() == Kind.SYMBOL) { // on event(:name, data)
+                    next();
+                    event = "event:" + next().text();
+                    if (peek().isOp(",")) {
+                        next();
+                        ps = params(")", null);
+                    } else {
+                        expectOp(")");
+                    }
+                } else if (peek().isOp("(")) {
                     next();
                     ps = params(")", null);
                 }
-                events.add(new FnDecl(pos(m), event, List.of(), ps, null, block(), decs, null, false, true));
+                events.add(new FnDecl(pos(m), event, List.of(), ps, null, eventBody(), decs, null, false, true));
             } else if (m.isWord("body") && peek(1).isOp("{")) {
                 next();
                 body = block();
@@ -488,6 +500,16 @@ public final class Parser {
     }
 
     /** {@code state Workout { on enter { } fn on_tick() { } on exit { } }} inside a class. */
+    /** An event handler's body: a block, or {@code => expr}. */
+    private Node eventBody() {
+        if (peek().isOp("=>")) {
+            next();
+            skipNewlines();
+            return expr();
+        }
+        return block();
+    }
+
     private ClassDecl stateDecl() {
         Token k = next();
         String name = ident("the state's name");
@@ -508,7 +530,7 @@ public final class Parser {
                     next();
                     ps = params(")", null);
                 }
-                events.add(new FnDecl(pos(m), event, List.of(), ps, null, block(), decs, null, false, true));
+                events.add(new FnDecl(pos(m), event, List.of(), ps, null, eventBody(), decs, null, false, true));
             } else {
                 throw err(m, "A state holds fn methods and on enter / on exit / on event blocks.", null);
             }
@@ -743,6 +765,31 @@ public final class Parser {
             throw err(peek(), "try needs a catch or a finally.", "try { ... } catch (e) { print(e.message) }");
         }
         return new Try(pos(k), body, catches, fin);
+    }
+
+    private Node supervisorDecl() {
+        Token k = next();
+        String name = ident("the supervisor's name");
+        List<Arg> args = peek().isOp("(") ? callArgs() : List.of();
+        skipNewlines();
+        Token open = expectOp("{");
+        List<Node> children = new ArrayList<>();
+        skipSeparators();
+        while (!peek().isOp("}")) {
+            if (peek().kind() == Kind.EOF) throw err(open, "This { is never closed.", null);
+            Token c = peek();
+            if (!c.isWord("spawn")) {
+                throw err(c, "A supervisor's block lists the tasks it looks after, each as spawn ...",
+                        "For example: spawn sensor_reader()");
+            }
+            next();
+            children.add(peek().isOp("{") ? block() : unary());
+            endStatement();
+            skipSeparators();
+        }
+        next();
+        if (children.isEmpty()) throw err(open, "A supervisor needs at least one spawn.", null);
+        return new Supervisor(pos(k), name, args, children);
     }
 
     private Node expectStmt() {
@@ -1377,6 +1424,9 @@ public final class Parser {
                     return new Lambda(at, "<fn>", ps, ret, body);
                 }
             }
+            case "peg" -> {
+                if (peek().isOp("{")) return pegLiteral(at);
+            }
             case "chan" -> {
                 TypeRef elem = null;
                 if (peek().isOp("<")) {
@@ -1406,6 +1456,27 @@ public final class Parser {
             return new Call(at, id, List.of(), lambdaBlock(peek())); // VStack { ... }
         }
         return id;
+    }
+
+    private Node pegLiteral(Pos at) {
+        Token open = expectOp("{");
+        List<Entry> parts = new ArrayList<>();
+        boolean save = noBlock;
+        noBlock = false;
+        skipMemberSeparators();
+        while (!peek().isOp("}")) {
+            if (peek().kind() == Kind.EOF) throw err(open, "This peg { is never closed.", null);
+            String label = null;
+            if (peek().kind() == Kind.IDENT && peek(1).isOp(":")) {
+                label = next().text();
+                next();
+            }
+            parts.add(new Entry(label, null, expr()));
+            skipMemberSeparators();
+        }
+        next();
+        noBlock = save;
+        return new PegLit(at, parts);
     }
 
     private boolean isStructLiteralAhead() {

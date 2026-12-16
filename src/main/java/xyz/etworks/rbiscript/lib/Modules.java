@@ -45,6 +45,9 @@ public final class Modules {
         RModule time = time(in);
         RModule math = math(in);
         RModule term = term(in);
+        RModule events = events(in);
+        RModule net = net(in);
+        sys.val("net", net).val("events", events);
         RModule rose = RbiLib.rose(in);
         RModule crate = RbiLib.crate(in);
         RModule weather = RbiLib.weather(in);
@@ -70,6 +73,8 @@ public final class Modules {
         std.put("crate", crate);
         std.put("weather", weather);
         std.put("baafetch", baafetch);
+        std.put("events", events);
+        std.put("net", net);
 
         Env g = in.globals;
         for (var e : std.entrySet()) g.define(e.getKey(), e.getValue(), false);
@@ -322,6 +327,89 @@ public final class Modules {
                 throw RbisException.of("TimeoutError", "Request interrupted.");
             }
         });
+    }
+
+    // ============================================================================================== events & net
+
+    static RModule events(Interpreter in) {
+        RModule m = new RModule("events", "named events between scripts, and from the system");
+        m.fn("send", a -> in.events.send(sym(a.get(0)), new ArrayList<>(a.pos.subList(1, a.size()))))
+                .fn("on", a -> in.events.listen(sym(a.get(0)), a.fnArg(1)))
+                .fn("wait", a -> {
+                    String name = sym(a.get(0));
+                    java.util.concurrent.SynchronousQueue<Object[]> got = new java.util.concurrent.SynchronousQueue<>();
+                    NativeFn stop = in.events.listen(name, new NativeFn("wait", x -> {
+                        got.offer(new Object[]{x.pos.isEmpty() ? Boolean.TRUE : x.pos.get(0)});
+                        return null;
+                    }));
+                    long ms = a.has("timeout") ? Interpreter.toMillis(a.named("timeout", 0L)) : Long.MAX_VALUE;
+                    try {
+                        Object[] r = Gil.blocking(() -> {
+                            try {
+                                return got.poll(ms, java.util.concurrent.TimeUnit.MILLISECONDS);
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                                return null;
+                            }
+                        });
+                        return r == null ? null : r[0];
+                    } finally {
+                        stop.fn().call(CallArgs.of(in));
+                    }
+                })
+                .fn("names", a -> in.events.names())
+                .val("system", new ArrayList<Object>(Events.SYSTEM));
+        return m;
+    }
+
+    private static String sym(Object v) {
+        return v instanceof Sym s ? s.name : Values.str(v);
+    }
+
+    static RModule net(Interpreter in) {
+        RModule m = new RModule("net", "network links");
+        m.fn("online", a -> Events.networkUp())
+                .fn("wait_for_link", a -> {
+                    long ms = a.has("timeout") || a.size() > 0 ? Interpreter.toMillis(a.arg(0, "timeout", 30L)) : 30_000;
+                    long end = System.currentTimeMillis() + ms;
+                    while (System.currentTimeMillis() < end) {
+                        if (Events.networkUp()) return true;
+                        Gil.sleep(250);
+                    }
+                    return Events.networkUp();
+                })
+                .fn("interfaces", a -> {
+                    List<Object> out = new ArrayList<>();
+                    try {
+                        for (var ni : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
+                            RTable t = new RTable();
+                            t.put("name", ni.getName());
+                            t.put("up", ni.isUp());
+                            t.put("loopback", ni.isLoopback());
+                            List<Object> addrs = new ArrayList<>();
+                            for (var ad : java.util.Collections.list(ni.getInetAddresses())) addrs.add(ad.getHostAddress().replaceFirst("%.*$", ""));
+                            t.put("addresses", addrs);
+                            out.add(t);
+                        }
+                    } catch (java.net.SocketException e) {
+                        throw RbisException.of("IOError", "Can't list network interfaces: " + e.getMessage());
+                    }
+                    return out;
+                })
+                .fn("local_ip", a -> {
+                    try {
+                        for (var ni : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
+                            if (!ni.isUp() || ni.isLoopback() || ni.isVirtual()) continue;
+                            for (var ad : java.util.Collections.list(ni.getInetAddresses())) {
+                                if (ad instanceof java.net.Inet4Address) return ad.getHostAddress();
+                            }
+                        }
+                    } catch (java.net.SocketException ignored) {
+                        // no interfaces to read
+                    }
+                    return null;
+                });
+        return m;
     }
 
     // ============================================================================================== time & math

@@ -14,6 +14,7 @@ public final class Ops {
     public static Object unary(Interpreter in, String op, Object v) {
         switch (op) {
             case "!" -> {
+                if (v instanceof Peg p) return new Peg.Look(p, true); // peg: "not followed by"
                 return !Values.truthy(v);
             }
             case "-" -> {
@@ -79,6 +80,9 @@ public final class Ops {
                     };
                 }
                 if (op.equals("|") && a instanceof Boolean x && b instanceof Boolean y) return x | y;
+                if (op.equals("|") && (a instanceof Peg || b instanceof Peg || (a instanceof String && b instanceof String))) {
+                    return new Peg.Choice(java.util.List.of(Peg.of(a), Peg.of(b)));
+                }
                 if (op.equals("&") && a instanceof Boolean x && b instanceof Boolean y) return x & y;
                 throw RbisException.type("'" + op + "' works on whole numbers, not " + Values.typeName(a) + " and " + Values.typeName(b) + ".");
             }
@@ -87,6 +91,7 @@ public final class Ops {
     }
 
     static Object add(Object a, Object b) {
+        if (a instanceof Peg || b instanceof Peg) return new Peg.Seq(java.util.List.of(Peg.of(a), Peg.of(b)));
         if (a instanceof Long x && b instanceof Long y) {
             try {
                 return Math.addExact(x, y);
@@ -172,6 +177,7 @@ public final class Ops {
             };
         }
         if (op.equals("*")) {
+            if (a instanceof Peg p && b instanceof Long n) return new Peg.Repeat(p, (int) (long) n, (int) (long) n);
             if (a instanceof String s && b instanceof Long n) return s.repeat((int) Math.max(0, n));
             if (a instanceof Long n && b instanceof String s) return s.repeat((int) Math.max(0, n));
             if (a instanceof List<?> l && b instanceof Long n) {

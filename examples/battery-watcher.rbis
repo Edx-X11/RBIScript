@@ -1,0 +1,34 @@
+#!/usr/bin/env rbis
+// A Papyrus-style script: it starts on its own, wakes on a timer and on system events, and keeps running
+// (Ctrl+C to stop). Power and battery events come from /sys on Linux; network events work everywhere.
+import rbi.rose
+
+script BatteryWatcher {
+    @prop var every = 60.sec
+
+    on init {
+        print(rose.pink("watching power and network (Ctrl+C to stop)"))
+        self.register_timer(every)
+        self.register_event(:power_cable_unplugged, :power_cable_plugged, :battery_low, :network_down, :network_up)
+    }
+
+    on timer {
+        let pct = `cat /sys/class/power_supply/BAT0/capacity`.out or { "?" }
+        print(rose.dim("{time.format("HH:mm")} battery {pct}%"))
+        self.register_timer(every)
+    }
+
+    on event(:power_cable_unplugged) {
+        print(rose.gold("unplugged: switching to power-saver"))
+        `powerprofilesctl set power-saver` or { print(rose.dim("(power-profiles-daemon isn't installed)")) }
+    }
+
+    on event(:power_cable_plugged) {
+        `powerprofilesctl set balanced` or { }
+        print(rose.green("plugged in: balanced"))
+    }
+
+    on event(:battery_low, int pct) => print(rose.red("battery low: {pct}%"))
+    on event(:network_down) => print(rose.red("network down"))
+    on event(:network_up) => print(rose.green("network back"))
+}

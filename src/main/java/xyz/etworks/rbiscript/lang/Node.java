@@ -200,6 +200,14 @@ public sealed interface Node {
                      List<Decorator> decorators, List<ClassDecl> states) implements Node {
     }
 
+    /** {@code peg { name: capture(digits), space, "bpm" }}: a parsing-expression grammar, Janet-style. */
+    record PegLit(Pos pos, List<Entry> parts) implements Node {
+    }
+
+    /** Erlang-style {@code supervisor Name(strategy: :one_for_one, max_restarts: 5) { spawn worker() }}. */
+    record Supervisor(Pos pos, String name, List<Arg> args, List<Node> children) implements Node {
+    }
+
     /** {@code x |> f(args)}: f(x, args), or x.f(args) when f isn't a function in scope. */
     record Pipe(Pos pos, Node value, Node target) implements Node {
     }

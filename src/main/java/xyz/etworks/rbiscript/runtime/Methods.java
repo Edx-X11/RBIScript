@@ -73,6 +73,7 @@ public final class Methods {
                 if (st != null) return st;
                 return switch (name) {
                     case "name" -> c.name;
+                    case "instance" -> c.instance;
                     case "new" -> c;
                     case "kind" -> c.kind;
                     case "fields" -> new ArrayList<Object>(c.allFields().stream().map(Node.VarDecl::name).toList());
@@ -183,7 +184,7 @@ public final class Methods {
         }
         Object old = o.fields.put(name, value);
         for (Node.Decorator d : decl.decorators()) {
-            if (d.name().equals("synced") || d.name().equals("sync")) o.dirty.put(name, value == null ? "null" : value);
+            if (d.name().equals("synced") || d.name().equals("sync")) o.dirty.put(name, value);
         }
         if (decl.hook() != null && !o.initialising && !Values.equal(old, value)) {
             in.runHook(decl.hookParam(), decl.hook(), o.cls.env, value, o);

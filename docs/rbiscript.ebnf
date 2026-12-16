@@ -1,5 +1,5 @@
 (* ==========================================================================
-   RBIScript grammar (v0.1)
+   RBIScript grammar (v0.2)
    Started from E_DX's draft grammar; this is what the rbis parser reads today.
    Newlines end statements, except inside ( ) and [ ], after an operator or
    comma, and before a line that starts with "." "?." or "|>".
@@ -15,8 +15,8 @@ ModulePath      = IDENT { "." IDENT } ;
 
 (* 2. STATEMENTS *)
 Statement       = ImportStmt | VarDecl | FnDecl | ClassDecl | StructDecl | EnumDecl
-                | InterfaceDecl | ImplDecl | TypeAlias | BehaviorDecl | ViewDecl
-                | TestDecl | IfStmt | ForStmt | WhileStmt | LoopStmt | TryStmt
+                | InterfaceDecl | ImplDecl | TypeAlias | BehaviorDecl | ViewDecl | ScriptDecl
+                | SupervisorDecl | TestDecl | IfStmt | ForStmt | WhileStmt | LoopStmt | TryStmt
                 | ReturnStmt | BreakStmt | ContinueStmt | ThrowStmt | DeferStmt
                 | UnsafeBlock | UsingStmt | ExpectStmt | ShellStmt | ExprStmt ;
 
@@ -38,11 +38,14 @@ ClassDecl       = { Decorator } ( "class" | "struct" ) IDENT [ GenericParams ]
                   { ( ":" | "implements" | "extends" | "," ) Type } "{" { Member } "}" ;
 BehaviorDecl    = { Decorator } "behavior" IDENT "{" { Member } "}" ;
 ViewDecl        = "view" IDENT "{" { Member } "}" ;
+ScriptDecl      = { Decorator } "script" IDENT "{" { Member } "}" ;        (* starts where it's written *)
+SupervisorDecl  = "supervisor" IDENT [ "(" [ ArgList ] ")" ] "{" { "spawn" ( Block | UnaryExpr ) Separator } "}" ;
 Member          = VarDecl | FieldDecl | FnDecl | InitDecl | EventHandler | BodyBlock | StateDecl | Separator | "," ;
 FieldDecl       = { Decorator } [ Visibility ] [ "readonly" ] IDENT ":" Type [ Accessors ] [ "=" Expr ] ;
 Accessors       = "{" { ( "get" | "set" ) [ ";" ] } "}" ;
 InitDecl        = "init" "(" [ ParamList ] ")" Block ;
-EventHandler    = "on" IDENT [ "(" [ ParamList ] ")" ] Block ;
+EventHandler    = "on" ( "event" "(" SYMBOL_LIT [ "," ParamList ] ")" | IDENT [ "(" [ ParamList ] ")" ] )
+                  ( Block | "=>" Expr ) ;
 BodyBlock       = "body" Block ;
 StateDecl       = "state" IDENT "{" { FnDecl | EventHandler } "}" ;
 
@@ -128,7 +131,8 @@ Arg             = [ "..." ] [ IDENT ":" ] Expr ;                           (* an
 PrimaryExpr     = Literal | IDENT | "self" | "this" | "super" | "$" IDENT
                 | "(" Expr ")" | TupleLiteral | ListLiteral | TableLiteral | StructLiteral
                 | BacktickCmd | LambdaExpr | AnonFn | MatchExpr | DelayedExpr | CoroutineExpr
-                | ChanExpr | "new" PostfixExpr ;
+                | ChanExpr | PegExpr | "new" PostfixExpr ;
+PegExpr         = "peg" "{" { [ IDENT ":" ] Expr ( "," | Newline ) } "}" ;   (* pieces in order; name: labels a capture *)
 TupleLiteral    = "(" [ Expr "," [ Expr { "," Expr } ] ] ")" ;
 ListLiteral     = "[" Expr "for" IDENT { "," IDENT } "in" Expr [ "if" Expr ] "]"
                 | "[" [ [ "..." ] Expr { "," [ "..." ] Expr } [ "," ] ] "]" ;
