@@ -1,0 +1,11 @@
+target/
+_site/
+*.class
+*.rbicrate.tmp
+*.tmp-rbis
+editors/vscode/*.vsix
+editors/vscode/node_modules/
+.idea/
+.vscode/
+*.iml
+.DS_Store
