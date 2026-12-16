@@ -75,7 +75,8 @@ jobs:
       - name: Boot a kernel written in RBIScript (Limine, BIOS and UEFI, Secure Boot signing)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get install -y -qq qemu-system-x86 xorriso ovmf mtools sbsigntool > /dev/null
+          sudo apt-get update -qq > /dev/null
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils xorriso ovmf mtools sbsigntool > /dev/null
           curl -fsSL https://github.com/Limine-Bootloader/Limine/releases/latest/download/limine-binary.tar.gz | tar xz -C /tmp
           make -s -C /tmp/limine-binary
           LIMINE_DIR=/tmp/limine-binary sh tests/bare/boot.sh "$PWD/target/rbis.jar"
