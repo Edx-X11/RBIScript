@@ -92,9 +92,9 @@ jobs:
           - Windows (PowerShell): \`irm https://script.etworks.xyz/install.ps1 | iex\`
           - Or download \`rbis.jar\` below and run \`java -jar rbis.jar\` (Java 21+).
 
-          **VS Code:** search for *RBIScript* in the Extensions view, or download \`rbiscript-$VERSION.vsix\` and use Extensions → \`···\` → *Install from VSIX...*
+          **VS Code:** download \`rbiscript-$VERSION.vsix\`, then in VS Code: Extensions → \`···\` → *Install from VSIX...*
 
-          **Arch:** \`yay -S rbiscript-bin\` (or \`makepkg -si\` in a folder with the \`PKGBUILD\` below).
+          **Arch:** \`PKGBUILD\` builds \`rbiscript-bin\` (\`makepkg -si\` in a folder with it).
 
           Every file's SHA-256 is in \`SHA256SUMS\`.
 
@@ -113,6 +113,7 @@ jobs:
       - name: Publish the extension to Open VSX (needs the OVSX_TOKEN secret)
         continue-on-error: true
         env:
+          GH_TOKEN: ${{ github.token }}
           OVSX_TOKEN: ${{ secrets.OVSX_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -120,20 +121,28 @@ jobs:
           npx --yes ovsx@0 create-namespace edx-x11 -p "$OVSX_TOKEN" || true   # only needed the first time
           npx --yes ovsx@0 publish "release/rbiscript-$VERSION.vsix" -p "$OVSX_TOKEN"
           echo "Published to Open VSX: https://open-vsx.org/extension/edx-x11/rbiscript" >> "$GITHUB_STEP_SUMMARY"
+          gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json body -q .body > notes-now.md
+          printf '\n%s\n' "**Open VSX:** [edx-x11.rbiscript](https://open-vsx.org/extension/edx-x11/rbiscript) (VSCodium, Cursor and others)" >> notes-now.md
+          gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --notes-file notes-now.md
 
       - name: Publish the extension to the VS Code Marketplace (needs the VSCE_PAT secret)
         continue-on-error: true
         env:
+          GH_TOKEN: ${{ github.token }}
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           if [ -z "$VSCE_PAT" ]; then echo "No VSCE_PAT secret: skipping the Marketplace."; exit 0; fi
           npx --yes @vscode/vsce@3 publish --packagePath "release/rbiscript-$VERSION.vsix" -p "$VSCE_PAT"
           echo "Published to the VS Code Marketplace" >> "$GITHUB_STEP_SUMMARY"
+          gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json body -q .body > notes-now.md
+          printf '\n%s\n' "**VS Code Marketplace:** search for *RBIScript* in the Extensions view" >> notes-now.md
+          gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --notes-file notes-now.md
 
       - name: Publish rbiscript-bin to the AUR (needs the AUR_SSH_KEY secret)
         continue-on-error: true
         env:
+          GH_TOKEN: ${{ github.token }}
           AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -153,3 +162,6 @@ jobs:
           git commit -m "Update to $VERSION"
           git push origin HEAD:master
           echo "Published to the AUR: https://aur.archlinux.org/packages/rbiscript-bin" >> "$GITHUB_STEP_SUMMARY"
+          gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json body -q .body > notes-now.md
+          printf '\n%s\n' "**AUR:** \`yay -S rbiscript-bin\`" >> notes-now.md
+          gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --notes-file notes-now.md

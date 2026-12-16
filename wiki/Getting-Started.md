@@ -29,7 +29,7 @@ Both installers download the newest release, check every file against its SHA-25
 folder (`~/.rbis/bin` or `%LOCALAPPDATA%\RBIScript\bin`). The Windows one adds it to your PATH and adds
 *Run with RBIScript* to the right-click menu of `.rbis` files. Run either one again to update.
 
-**Arch:** `yay -S rbiscript-bin` (or `paru -S rbiscript-bin`) installs it from the AUR, with updates.
+**Arch:** every release has a `PKGBUILD` for `rbiscript-bin`; run `makepkg -si` in a folder with it.
 
 You can also download `rbis.jar` from [Releases](https://github.com/Edx-X11/RBIScript/releases) and run
 `java -jar rbis.jar`.
@@ -93,9 +93,9 @@ rbis› :quit
 
 The VS Code extension shows RBIScript's own errors as you type, completes names (including module members after
 `fs.` and enum variants after `Mood.`), shows signatures and `//` comments on hover, jumps to definitions and fills
-the Outline view. It also adds highlighting, snippets and a ▶ button. Search for **RBIScript** in the Extensions view,
-or download `rbiscript-*.vsix` from [Releases](https://github.com/Edx-X11/RBIScript/releases) and choose
-**Install from VSIX...** under `···`.
+the Outline view. It also adds highlighting, snippets and a ▶ button. Download `rbiscript-*.vsix` from
+[Releases](https://github.com/Edx-X11/RBIScript/releases), then in VS Code open the Extensions view, click `···` and
+choose **Install from VSIX...**.
 
 Other editors can use the same language server: it's `rbis lsp`, speaking the Language Server Protocol over
 stdin and stdout. In Neovim:
