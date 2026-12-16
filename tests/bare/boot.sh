@@ -69,16 +69,18 @@ echo "boot test: Limine's EFI loader is signed with our key, on the disc and in 
 boot signed.iso signed.log uefi
 expect signed.log "UEFI, with the config and kernel pinned by hash"
 
-# Swap in a different kernel after signing: Limine must refuse it.
-cat > other.rbis <<'RBIS'
-@entry
-fn kmain() {
-    puts("Hello from RBIScript! (an impostor) Halting.\n")
-    halt()
-}
-RBIS
-rbis build other.rbis -o other.elf > /dev/null
-xorriso -indev signed.iso -outdev tampered.iso -boot_image any replay -map other.elf /boot/kernel.elf > /dev/null 2>&1
+# Change the kernel inside the signed image (a few bytes of its text): Limine must refuse it, because it no longer
+# matches the hash pinned in the config.
+python3 - signed.iso tampered.iso <<'PY'
+import sys
+data = bytearray(open(sys.argv[1], 'rb').read())
+old, new = b"Hello from RBIScript!", b"Owned from RBIScript!"
+at = data.find(old)
+assert at > 0 and data.find(old, at + 1) < 0, "the kernel's text should be in the image exactly once"
+data[at:at + len(old)] = new
+open(sys.argv[2], 'wb').write(data)
+PY
 boot tampered.iso tampered.log uefi 45
-if grep -q "impostor" tampered.log; then echo "boot test: a swapped kernel started even though its hash is wrong!"; exit 1; fi
-echo "boot test: a kernel swapped in after signing was refused (hash mismatch)."
+if grep -q "Owned from" tampered.log; then echo "boot test: a changed kernel started even though its hash is wrong!"; cat tampered.log; exit 1; fi
+if grep -q "Hello from" tampered.log; then echo "boot test: the tampered image ran a kernel anyway:"; cat tampered.log; exit 1; fi
+echo "boot test: a kernel changed after signing was refused (its hash no longer matches)."
