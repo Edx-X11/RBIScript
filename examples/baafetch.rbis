@@ -1,0 +1,5 @@
+#!/usr/bin/env rbis
+// gromfetch, RBIndustries edition, in a few lines.
+import rbi.baafetch
+
+baafetch.show(baa: sys.args.first() ?? "red")

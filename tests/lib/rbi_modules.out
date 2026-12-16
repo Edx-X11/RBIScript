@@ -1,0 +1,18 @@
+hi from helpers BAA!
+#e7a3ad #e7a3ad plain when colour is off
+#160c12 22
+true
+notes.rbicrate
+true [] quill-doc Notes 1.0
+["media/logo.svg", "notes.txt"]
+2 hello crate
+mimetypeapplication/x-rbicrate
+["di", "ada", "cy"]
+cy 335 true
+["active", "away"]
+[1, 2, 3] [[1, 2], [3, 4], [5]] [1, 2, 3] [1, 2]
+6 [(1, "a"), (2, "b"), (3, "c")]
+[0, 3, 6, 9] [1, 5, 9] true true
+4.0 true 1024 1 2 3 3.5
+true
+true [] Int

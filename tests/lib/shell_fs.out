@@ -1,0 +1,24 @@
+hello | oops | 0 true
+-n,x y,Baa Baa,
+live from Baa Baa
+code 3
+false failed, as it should
+true true
+captured
+rose unset
+rose
+rbis.json json config
+rose 8 ["a", "b"]
+3 true
+["first", "second"]
+["log.txt", "notes.txt"]
+false
+rbindustries: anything and everything ["RBIndustries", "anything and everything"] true
+baabaabaa **rose   x  |
+E_Dx Rose Theme ["ab", "cd"] 4
+cpu   | 42.3 3 items
+["2", "1", "7"] el o
+line one
+  indented
+line three
+raw {not interpolated} \n stays

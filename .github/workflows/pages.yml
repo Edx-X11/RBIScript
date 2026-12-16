@@ -1,0 +1,76 @@
+name: Pages
+
+# Builds script.etworks.xyz from wiki/ (the guide), site/ and real output of rbis, then deploys it to GitHub Pages.
+# Runs after every release too, so the download line on the site names the newest version.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'wiki/**'
+      - 'dist/install.*'
+      - 'examples/tour.rbis'
+      - '.github/workflows/pages.yml'
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build rbis and run the tour for the home page
+        run: |
+          mvn -B -ntp -q -DskipTests package
+          java -jar target/rbis.jar --no-color examples/tour.rbis > /tmp/tour.txt
+
+      - name: Look up the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/${GITHUB_REPOSITORY}/releases/latest" > /tmp/release.json || echo '{}' > /tmp/release.json
+
+      - name: Build the site
+        run: |
+          pip install --quiet markdown==3.7
+          python site/build.py --release /tmp/release.json --tour /tmp/tour.txt --out _site
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

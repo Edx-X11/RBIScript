@@ -1,0 +1,58 @@
+#!/usr/bin/env rbis
+// An Arch Linux post-install in RBIScript: the kind of job archv3.sh does in bash, with real error handling.
+// Try it safely first:   rbis --dry-run arch-setup.rbis   (prints every package command instead of running it)
+import sys.pkg
+import sys.hw
+import rbi.rose
+
+if pkg.manager() != "pacman" {
+    print(rose.red("This script is for Arch-based systems (pacman not found)."))
+    exit(1)
+}
+
+print(rose.banner("RBIndustries · Arch setup"))
+
+const BASE = ["base-devel", "git", "curl", "flatpak", "pipewire", "pipewire-pulse", "wireplumber"]
+const DESKTOP = ["plasma-meta", "konsole", "dolphin", "sddm"]
+const GAMING = ["steam", "gamemode", "lib32-gamemode", "mangohud"]
+const AUR = ["alcom-bin"]
+
+fn step(String title, list<string> packages, bool aur = false): int {
+    print(rose.gold("\n→ " + title))
+    var failed = 0
+    for name in packages {
+        pkg.install(name, aur: aur) or {
+            print(rose.red("  skipped {name}: {error?.message ?? "install failed"}"))
+            failed += 1
+        }
+    }
+    return failed
+}
+
+var problems = 0
+problems += step("Base system", BASE)
+problems += step("KDE Plasma", DESKTOP)
+
+// graphics: pick the driver for the card that's actually there
+let gpu = hw.gpu()
+match gpu?.vendor {
+    "nvidia" => problems += step("NVIDIA driver for {gpu.name}", ["nvidia-open", "nvidia-utils", "lib32-nvidia-utils"])
+    "amd" => problems += step("AMD drivers", ["mesa", "lib32-mesa", "vulkan-radeon", "lib32-vulkan-radeon"])
+    "intel" => problems += step("Intel drivers", ["mesa", "lib32-mesa", "vulkan-intel"])
+    _ => print(rose.dim("\nNo GPU found by lspci; skipping graphics drivers."))
+}
+
+problems += step("Gaming", GAMING)
+if pkg.aur_helper() != null {
+    problems += step("VRChat tools (AUR)", AUR, aur: true)
+} else {
+    print(rose.dim("\nNo yay or paru, so AUR packages (ALCOM) were skipped."))
+}
+
+let headsets = hw.vr()
+if !headsets.is_empty() {
+    print(rose.lilac("\nVR headset found: " + headsets.map(_.vendor).join(", ")))
+    print(rose.dim("SteamVR comes with Steam; start it once to finish setting the headset up."))
+}
+
+print(problems == 0 ? rose.green("\nAll done ✿") : rose.amber("\nDone, with {problems} package(s) to look at."))

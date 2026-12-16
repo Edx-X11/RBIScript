@@ -1,0 +1,271 @@
+package xyz.etworks.rbiscript.lang;
+
+import java.util.List;
+
+/** The syntax tree. Every node carries where it starts so errors can point at it. */
+public sealed interface Node {
+
+    Pos pos();
+
+    record Pos(int line, int col) {
+    }
+
+    // ============================================================================================== pieces
+
+    /** A call argument: {@code name: value} or just {@code value}. */
+    record Arg(String name, Node value, boolean spread) {
+    }
+
+    /** A parameter: {@code mut name: Type = default}. */
+    record Param(String name, TypeRef type, Node def, boolean mutable, boolean rest) {
+    }
+
+    record Decorator(String name, List<Arg> args) {
+    }
+
+    /** Table entry: {@code key: value}, {@code "key": value}, {@code [expr]: value} or just {@code value}. */
+    record Entry(String key, Node keyExpr, Node value) {
+    }
+
+    record MatchArm(Pattern pattern, Node guard, Node body) {
+    }
+
+    record Catch(TypeRef type, String name, Block body) {
+    }
+
+    // ============================================================================================== patterns
+
+    sealed interface Pattern {
+    }
+
+    record PWild() implements Pattern {
+    }
+
+    record PLit(Object value) implements Pattern {
+    }
+
+    record PRange(Object from, Object to, boolean inclusive) implements Pattern {
+    }
+
+    /** A bare name: binds the value, unless it names an enum variant or a type in scope. */
+    record PName(String name) implements Pattern {
+    }
+
+    record PVariant(String name, List<Pattern> parts) implements Pattern {
+    }
+
+    record PList(List<Pattern> items, String rest) implements Pattern {
+    }
+
+    record POr(List<Pattern> options) implements Pattern {
+    }
+
+    record PType(TypeRef type, String bind) implements Pattern {
+    }
+
+    // ============================================================================================== expressions
+
+    record Lit(Pos pos, Object value) implements Node {
+    }
+
+    /** A string with {@code {expr}} pieces: each part is a String or a Node. */
+    record Interp(Pos pos, List<Object> parts) implements Node {
+    }
+
+    record PathLit(Pos pos, Node text) implements Node {
+    }
+
+    record Ident(Pos pos, String name) implements Node {
+    }
+
+    record EnvVar(Pos pos, String name) implements Node {
+    }
+
+    record SelfRef(Pos pos) implements Node {
+    }
+
+    record SuperRef(Pos pos) implements Node {
+    }
+
+    record ListLit(Pos pos, List<Node> items) implements Node {
+    }
+
+    record TupleLit(Pos pos, List<Node> items) implements Node {
+    }
+
+    record Comprehension(Pos pos, Node expr, List<String> vars, Node iter, Node cond) implements Node {
+    }
+
+    record TableLit(Pos pos, List<Entry> entries) implements Node {
+    }
+
+    record Unary(Pos pos, String op, Node e) implements Node {
+    }
+
+    record Binary(Pos pos, String op, Node l, Node r) implements Node {
+    }
+
+    /** {@code a or { fallback }}: the fallback runs when {@code a} throws, or gives false, null or an error. */
+    record OrElse(Pos pos, Node l, Node fallback) implements Node {
+    }
+
+    record Ternary(Pos pos, Node cond, Node yes, Node no) implements Node {
+    }
+
+    record Assign(Pos pos, Node target, String op, Node value) implements Node {
+    }
+
+    record Send(Pos pos, Node channel, Node value) implements Node {
+    }
+
+    record Call(Pos pos, Node callee, List<Arg> args, Node block) implements Node {
+    }
+
+    record Member(Pos pos, Node obj, String name, boolean safe) implements Node {
+    }
+
+    record Index(Pos pos, Node obj, Node index, boolean safe) implements Node {
+    }
+
+    record Slice(Pos pos, Node obj, Node from, Node to) implements Node {
+    }
+
+    record Propagate(Pos pos, Node e) implements Node {
+    }
+
+    record Lambda(Pos pos, String name, List<Param> params, TypeRef ret, Node body) implements Node {
+    }
+
+    record Backtick(Pos pos, List<Object> parts) implements Node {
+    }
+
+    record Match(Pos pos, Node subject, List<MatchArm> arms) implements Node {
+    }
+
+    record After(Pos pos, Node delay, Node action) implements Node {
+    }
+
+    record Spawn(Pos pos, Node body) implements Node {
+    }
+
+    record Await(Pos pos, Node e) implements Node {
+    }
+
+    record CoroutineLit(Pos pos, Block body) implements Node {
+    }
+
+    record Cast(Pos pos, Node e, TypeRef type) implements Node {
+    }
+
+    record Is(Pos pos, Node e, TypeRef type, boolean negate) implements Node {
+    }
+
+    record RangeE(Pos pos, Node from, Node to, boolean inclusive) implements Node {
+    }
+
+    record StructLit(Pos pos, String name, List<Arg> fields) implements Node {
+    }
+
+    record ChanNew(Pos pos, TypeRef elem, List<Arg> args) implements Node {
+    }
+
+    record Deref(Pos pos, Node e) implements Node {
+    }
+
+    // ============================================================================================== statements
+
+    record Block(Pos pos, List<Node> stmts) implements Node {
+    }
+
+    record ExprStmt(Pos pos, Node e) implements Node {
+    }
+
+    /** {@code stmt if cond} / {@code stmt unless cond}. */
+    record CondStmt(Pos pos, Node stmt, Node cond, boolean unless) implements Node {
+    }
+
+    /** let / var / const. {@code names} has several entries for {@code let [a, b] = ...} or {@code let (a, b) = ...}. */
+    record VarDecl(Pos pos, String kind, String name, List<String> names, TypeRef type, Node init,
+                   String hookParam, Block hook, List<Decorator> decorators, String vis, boolean readonly)
+            implements Node {
+    }
+
+    record FnDecl(Pos pos, String name, List<String> generics, List<Param> params, TypeRef ret, Node body,
+                  List<Decorator> decorators, String vis, boolean isStatic, boolean hasSelf) implements Node {
+    }
+
+    /** class, struct, behavior and view: one shape. */
+    record ClassDecl(Pos pos, String kind, String name, List<String> generics, List<TypeRef> supers,
+                     List<VarDecl> fields, List<FnDecl> methods, FnDecl init, List<FnDecl> events, Block body,
+                     List<Decorator> decorators, List<ClassDecl> states) implements Node {
+    }
+
+    /** {@code x |> f(args)}: f(x, args), or x.f(args) when f isn't a function in scope. */
+    record Pipe(Pos pos, Node value, Node target) implements Node {
+    }
+
+    /** One step of an expect block: wait for {@code pattern} in the output, then send text or run code. */
+    record ExpectRule(Node pattern, Node send, Node action) {
+    }
+
+    /** Tcl-style {@code expect $ cmd { on "prompt" => send "answer\n" }}. */
+    record Expect(Pos pos, List<Object> command, Node commandExpr, List<ExpectRule> rules, Node timeout) implements Node {
+    }
+
+    record InterfaceDecl(Pos pos, String name, List<VarDecl> fields, List<FnDecl> methods) implements Node {
+    }
+
+    record ImplDecl(Pos pos, String name, List<TypeRef> supers, List<FnDecl> methods) implements Node {
+    }
+
+    record EnumVariant(String name, List<String> fieldNames, List<TypeRef> types) {
+    }
+
+    record EnumDecl(Pos pos, String name, List<EnumVariant> variants, List<FnDecl> methods) implements Node {
+    }
+
+    record TypeAlias(Pos pos, String name, TypeRef type) implements Node {
+    }
+
+    record Import(Pos pos, String path, String alias, boolean file) implements Node {
+    }
+
+    record If(Pos pos, Node cond, Block then, Node otherwise) implements Node {
+    }
+
+    record While(Pos pos, Node cond, Block body) implements Node {
+    }
+
+    record Loop(Pos pos, Block body) implements Node {
+    }
+
+    record For(Pos pos, List<String> vars, Node iter, Block body) implements Node {
+    }
+
+    record Try(Pos pos, Block body, List<Catch> catches, Block fin) implements Node {
+    }
+
+    record Return(Pos pos, Node value) implements Node {
+    }
+
+    record Break(Pos pos) implements Node {
+    }
+
+    record Continue(Pos pos) implements Node {
+    }
+
+    record Throw(Pos pos, Node value) implements Node {
+    }
+
+    record Defer(Pos pos, Node body) implements Node {
+    }
+
+    record Unsafe(Pos pos, Block body) implements Node {
+    }
+
+    record Using(Pos pos, String name, Node value, Block body) implements Node {
+    }
+
+    record ShellLine(Pos pos, List<Object> parts, String source) implements Node {
+    }
+}

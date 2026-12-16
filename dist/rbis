@@ -1,0 +1,12 @@
+#!/bin/sh
+# RBIScript launcher (Linux, macOS). Runs rbis.jar from the same folder.
+# Put this file and rbis.jar in one folder on your PATH; then `#!/usr/bin/env rbis` scripts run directly.
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+JAR="$DIR/rbis.jar"
+if ! command -v java >/dev/null 2>&1; then
+  echo "rbis needs Java 21 or newer: https://adoptium.net/ (Arch: sudo pacman -S jre21-openjdk)" >&2
+  exit 1
+fi
+# A big thread stack for deep recursion; RBIS_JAVA_OPTS adds your own options.
+# shellcheck disable=SC2086
+exec java -Xss64m $RBIS_JAVA_OPTS -jar "$JAR" "$@"

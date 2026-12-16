@@ -1,0 +1,53 @@
+import rbi.rose
+import rbi.crate
+import "./fixtures/helpers.rbis" as helpers
+import sys.pkg as packages
+
+print(helpers.greeting, helpers.shout("baa"))
+print(rose.hex("pink"), rose.hex("bloom1"), rose.pink("plain when colour is off"))
+print(rose.palette.night1, rose.palette.len())
+print(packages.manager() != "nonsense")
+
+// .rbicrate: pack, verify, list, unpack
+let work = fs.temp(dir: true)
+(work / "src" / "notes.txt").write("hello crate")
+(work / "src" / "media" / "logo.svg").write("<svg/>")
+let c = crate.pack(work / "src", work / "notes.rbicrate", name: "Notes", kind: "quill-doc", tags: ["test"])
+print(c.name)
+let report = crate.verify(c)
+print(report.ok, report.problems, report.manifest.kind, report.manifest.name, report.manifest.specVersion)
+print(crate.list(c).map(f => f.path).sorted())
+let out = crate.unpack(c, work / "out")
+print(out.unpacked, (work / "out" / "notes.txt").read())
+
+// the first 60 bytes follow the spec's magic header
+let head = `head -c 60 {c} | tail -c 30`.out
+print(head)
+fs.delete(work, recursive: true)
+
+// LINQ-style chains and other list tools
+struct U { name: String, score: Int, is_active: Bool }
+let users = [U("ada", 90, true), U("bob", 70, false), U("cy", 95, true), U("di", 80, true)]
+let top_users = users
+    .where(u => u.is_active)
+    .order_by(u => u.score)
+    .select(u => u.name)
+print(top_users)
+print(users.order_by_desc(u => u.score).first().name, users.sum(u => u.score), users.any(u => u.score > 90))
+print(users.group_by(u => u.is_active ? :active : :away).keys())
+print([3, 1, 2].sorted(), [1, 2, 3, 4, 5].chunk(2), [[1, 2], [3]].flatten(), [1, 1, 2].distinct())
+print([1, 2, 3].reduce(0, (acc, x) => acc + x), [1, 2, 3].zip(["a", "b", "c"]))
+print(range(0, 10, 3).to_list(), (1..10).step(4).to_list(), 3 in 1..5, "ose" in "rose")
+
+// math, time, sys
+print(math.sqrt(16), math.pi > 3, (2 ** 10), 7 % 3, -7 % 3, 7 / 2, 7.0 / 2)
+print(time.measure(() => sleep(5.ms)) >= 5.ms)
+print(sys.os in ["linux", "windows", "macos"], sys.args, type_of(sys.cpu_count))
+
+test "math still works" {
+    assert_eq(1 + 1, 2)
+}
+@test
+fn strings_work() {
+    assert("rose".upper() == "ROSE")
+}

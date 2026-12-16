@@ -1,0 +1,3 @@
+TypeError in dual_types_type_mismatch.rbis:3
+'b' should be Int, but got String ("not a number").
+called from: check_both

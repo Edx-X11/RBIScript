@@ -1,0 +1,74 @@
+// VRChat-style behaviors, run in the local simulator
+behavior DoorController {
+    @synced(smooth)
+    var is_open: Bool = false on_change(new_val) {
+        self.animate_door(new_val)
+    }
+
+    fn animate_door(bool open) {
+        print(open ? "door swings open" : "door closes")
+    }
+
+    fn toggle() {
+        take_ownership(self) unless is_owner(self)
+        self.is_open = !self.is_open
+        sync(self)
+    }
+}
+
+let door = DoorController()
+door.toggle()
+door.toggle()
+print("synced", door.syncs)
+
+behavior MirrorToggle {
+    @expose var mirror_obj: GameObject
+
+    on start {
+        print("Mirror ready!")
+    }
+
+    on interact(player: Player) {
+        mirror_obj.active = !mirror_obj.active
+        print("{player.name} toggled the mirror")
+    }
+}
+
+struct Player { name: String }
+let mirror = MirrorToggle(mirror_obj: { active: false })
+mirror.emit(:interact, Player { name: "Māddie" })
+print(mirror.mirror_obj.active)
+
+behavior BombTimer {
+    fn arm() {
+        print("Bomb armed!")
+        after 20.ms => self.explode()
+        after 12.frames => self.flash_light()
+    }
+    fn flash_light() { print("flash") }
+    @networked(target: :all)
+    fn explode() { print("boom") }
+}
+BombTimer().arm()
+sleep(500.ms)
+
+// SwiftUI-style views, drawn as text
+view HeartRateMonitor {
+    @state var bpm: Int<bpm> = 72
+    @state var steps: Int<steps> = 4_250
+
+    body {
+        VStack(spacing: 12) {
+            Text("Heart Rate: {bpm}")
+                .color(bpm > 120 ? :red : :green)
+            Text("Steps: {steps}")
+            Button("Log Workout") {
+                steps += 1_000<steps>
+            }
+        }
+    }
+}
+
+let monitor = HeartRateMonitor()
+monitor.render()
+print(monitor.press("Log Workout"))

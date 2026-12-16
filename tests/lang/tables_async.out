@@ -1,0 +1,17 @@
+Hero Companion 125 2
+[0, 1, "hp", "inventory", "heal", "level"]
+a 1
+b 2
+Hello, traveler!
+What brings you here?
+Safe travels.
+true
+tick 1
+tick 2
+tick 3
+8 10
+[10, 20, 30, 40, 50]
+["first", "second"]
+72 bpm 5250 steps 5.5 sec 1.5 min true
+units: Can't add <steps> to <bpm>.
+65 bpm

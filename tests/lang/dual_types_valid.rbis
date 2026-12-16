@@ -1,0 +1,63 @@
+// Both declaration styles, side by side (from E_DX's dual-type spec)
+
+// === 1. VARIABLE DECLARATIONS & MUTABILITY ===
+
+// C#/Java style: mutable by default
+int c_count = 10
+c_count += 5
+
+// Rust/TS style: 'let' is immutable, 'var' is mutable
+let ts_const: Int = 10
+var ts_count: Int = 10
+ts_count += 5
+
+print($"c_count={c_count}, ts_const={ts_const}, ts_count={ts_count}")
+
+// Generic collections in both styles
+list<string> c_tags = ["os", "kernel"]
+let ts_tags: list<string> = ["os", "kernel"]
+print($"tags_match={c_tags == ts_tags}")
+
+// === 2. FUNCTION PARAMETERS & DEFAULT VALUES ===
+
+// Style A: Types before parameter names
+fn format_c(string label, int value = 1, bool upper = false): string {
+    var out = $"{label}: {value}"
+    return upper ? out.upper() : out
+}
+
+// Style B: Types after parameter names
+fn format_ts(label: string, value: Int = 1, upper: bool = false): string {
+    var out = $"{label}: {value}"
+    return upper ? out.upper() : out
+}
+
+// Style C: Mixed parameter styles in the same signature
+fn format_mixed(string label, value: Int = 1, bool upper = false): string {
+    var out = $"{label}: {value}"
+    return upper ? out.upper() : out
+}
+
+print(format_c("cpu", value: 8, upper: true))
+print(format_ts("cpu", value: 8, upper: true))
+print(format_mixed("cpu", value: 8, upper: true))
+
+// === 3. CLASSES & CONSTRUCTORS ===
+
+class Sensor {
+    string name
+    bpm: Int
+
+    init(string name, bpm: Int = 70) {
+        this.name = name
+        this.bpm = bpm
+    }
+
+    fn summary(): string {
+        return $"{this.name}={this.bpm}"
+    }
+}
+
+var s1 = new Sensor("Watch", bpm: 82)
+let s2: Sensor = new Sensor("Ring")
+print($"{s1.summary()} | {s2.summary()}")

@@ -1,0 +1,3 @@
+// imported by imports_main.rbis
+let greeting = "hi from helpers"
+fn shout(String s) => s.upper() + "!"

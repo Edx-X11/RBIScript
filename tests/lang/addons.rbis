@@ -1,0 +1,77 @@
+// |> pipelines with _ placeholders
+fn drop_outliers(list<Int> xs, int keep) => xs.sorted().take(xs.len() - keep)
+let raw_heart_samples = [72, 75, 140, 80, 71, 200, 78]
+let avg_resting_bpm = raw_heart_samples
+    |> filter(_ < 100)
+    |> drop_outliers(1)
+    |> avg()
+    |> round()
+print(avg_resting_bpm)
+print([3, 1, 2] |> sorted |> reversed)
+print(["a", "bb", "ccc"].where(_.len() > 1).map(_.upper()))
+
+// Ada-style range types
+type HumanBPM = Int in 25..240
+var pulse: HumanBPM = 72
+pulse = 180
+try { pulse = 900 } catch (RangeError e) { print("RangeError:", e.message) }
+fn set_volume(Int in 0..100 level) => level
+try { set_volume(120) } catch (RangeError e) { print("volume refused") }
+
+// exact decimals
+let dose: dec = 12.50d + 0.25d
+print(dose, dose == 12.75d, 0.1 + 0.2 == 0.3, 0.1d + 0.2d == 0.3d, type_of(dose))
+
+// WitcherScript-style states
+class HealthTracker {
+    var bpm: Int = 70
+    fn on_tick() => print("passive {bpm}")
+    state Workout {
+        on enter { print("Workout started") }
+        fn on_tick() => print("live {bpm}")
+        on exit { print("Workout saved") }
+    }
+}
+let tracker = HealthTracker()
+tracker.on_tick()
+tracker.goto_state(:Workout)
+tracker.bpm = 130
+tracker.on_tick()
+print(tracker.state)
+tracker.goto_state(null)
+tracker.on_tick()
+
+// @wrap: wrap a method without touching its source
+class AudioEngine {
+    var level = 0
+    fn set_volume(int level) { self.level = level }
+}
+@wrap(AudioEngine.set_volume)
+fn log_volume_change(int level) {
+    print("[Audit] Changing volume to {level}%")
+    let safe_level = level > 85 ? 85 : level
+    wrapped(safe_level)
+}
+let engine = AudioEngine()
+engine.set_volume(99)
+print(engine.level)
+
+// @sysfs: a variable that is a file
+let fake = fs.temp(dir: true) / "brightness"
+fake.write("300")
+@sysfs(fake)
+var screen_brightness: int
+print(screen_brightness + 1)
+screen_brightness = 450
+print(fake.read())
+
+// expect: drive an interactive command
+expect $ sh -c 'printf "Name? "; read n; printf "Colour? "; read c; echo "hi $n, you like $c"' {
+    on "Name?" => send "Maddie\n"
+    on "Colour?" => send "rose\n"
+}
+print()
+
+// processes as objects
+let me = sys.processes().where(_.pid == sys.pid).first()
+print(me.name.len() > 0, type_of(me.cpu_percent))

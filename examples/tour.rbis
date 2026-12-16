@@ -1,0 +1,67 @@
+#!/usr/bin/env rbis
+// A quick tour of RBIScript: run it with `rbis tour.rbis`.
+import rbi.rose
+
+fn section(String title) => print("\n" + rose.gold("── " + title))
+
+section("Values and types")
+let id = 101                    // let can't change (Rust-style)
+var score: Int = 0              // var can (and keeps its type)
+int lives = 3                   // C#/Java style declares a var too
+const MAX_USERS = 500
+score += 10
+print(id, score, lives, MAX_USERS, type_of(3.5), type_of(:ready), type_of(12.50d))
+
+section("Strings")
+let who = "Maddie"
+print("Hi {who}", $"also {who.upper()}", 'raw {not interpolated}')
+print("%-8s|%6.2f" % ["cpu", 42.123])
+
+section("Functions and lambdas")
+fn greet(String user, bool excited = false) -> String {
+    return excited ? "HELLO, {user.upper()}!" : "Hello, {user}."
+}
+fn add(a: Int, b: Int) => a + b
+print(greet("rbi"), greet("rbi", excited: true), add(2, 3))
+let evens = [1, 2, 3, 4, 5, 6].filter(x => x % 2 == 0)
+print(evens, [x * x for x in 1..5 if x != 3], [1, 2, 3].map(_ * 10))
+
+section("Pipelines")
+let avg = [72, 75, 140, 71] |> where(_ < 100) |> avg() |> round()
+print("resting bpm", avg)
+
+section("Structs, enums and match")
+struct Player { name: String, hp: Int = 100 }
+impl Player {
+    fn hit(mut self, Int amount) { self.hp -= amount }
+}
+let p = Player { name: "RedBaa" }
+p.hit(30)
+print(p)
+
+enum Net { Up(ip: String), Down, Failed(code: Int) }
+for state in [Net.Up("10.0.0.2"), Net.Down, Net.Failed(404)] {
+    print(match state {
+        Up(ip) => "online at {ip}",
+        Down => "reconnecting",
+        Failed(404) => "not found",
+        Failed(code) => "error {code}"
+    })
+}
+
+section("Errors without the mess")
+fn load(String path) -> String!IOError => fs.read(path)?
+let text = load("missing.txt") or { "(default text)" }
+print(text)
+try { throw ValueError("bad input") } catch (ValueError e) { print("caught:", e.message) }
+
+section("Shell")
+let kernel = `uname -r`.out or { "unknown" }
+print("kernel:", kernel)
+`false` or { print("a failing command, handled") }
+
+section("Units")
+print(72<bpm>, 5.sec + 250.ms, 2.min > 90.sec)
+
+section("Done")
+print(rose.gradient("RBIScript: build loads, make loads"))

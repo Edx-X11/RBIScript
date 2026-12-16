@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Build and run the language tests
+        if: runner.os == 'Linux'
+        run: mvn -B -ntp verify
+      - name: Build, then smoke test (the test suite uses Linux tools)
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          mvn -B -ntp -DskipTests package
+          java -jar target/rbis.jar version
+          java -jar target/rbis.jar --no-color -e 'print([x * x for x in 1..5], 12.50d + 0.25d, `echo hi`.out)'
+          java -jar target/rbis.jar --no-color check examples/*.rbis
+      - name: Run the examples that need no network
+        if: runner.os == 'Linux'
+        run: |
+          java -jar target/rbis.jar --no-color check examples/*.rbis
+          java -jar target/rbis.jar --no-color examples/tour.rbis
+          java -jar target/rbis.jar --no-color examples/heart-monitor.rbis
+          java -jar target/rbis.jar --no-color examples/vrchat-door.rbis
+      - name: Build the website (no deploy)
+        if: runner.os == 'Linux'
+        run: |
+          pip install --quiet markdown==3.7
+          java -jar target/rbis.jar --no-color examples/tour.rbis > /tmp/tour.txt
+          python3 site/build.py --tour /tmp/tour.txt --out /tmp/_site
+          test -s /tmp/_site/index.html
+      - name: Check the launchers and installers
+        if: runner.os == 'Linux'
+        run: |
+          sh -n dist/install.sh
+          sh -n dist/rbis
+      - name: Check the VS Code extension
+        if: runner.os == 'Linux'
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('editors/vscode/package.json'))"
+          node -e "JSON.parse(require('fs').readFileSync('editors/vscode/syntaxes/rbiscript.tmLanguage.json'))"
+          node --check editors/vscode/extension.js
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: rbis-jar
+          path: target/rbis.jar
+          if-no-files-found: error

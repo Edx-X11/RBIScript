@@ -1,0 +1,24 @@
+#!/usr/bin/env rbis
+// A SwiftUI-style view, drawn in the terminal. press() runs a button and draws the view again.
+
+view HeartRateMonitor {
+    @state var bpm: Int<bpm> = 72
+    @state var steps: Int<steps> = 4_250
+
+    body {
+        VStack(spacing: 12) {
+            Text("♥ Heart rate: {bpm}").color(bpm > 120 ? :red : :green).bold()
+            Text("Steps today: {steps}")
+            ProgressBar(steps.value, total: 10_000)
+            Divider()
+            HStack {
+                Button("Log workout") { steps += 1_000<steps> }
+                Button("Rest") { bpm = 64<bpm> }
+            }
+        }
+    }
+}
+
+let monitor = HeartRateMonitor()
+monitor.render()
+print(monitor.press("Log workout"))

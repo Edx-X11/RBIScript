@@ -1,0 +1,4 @@
+TypeError in dual_types_immutable_err.rbis:7
+Can't change 'locked_c': it's a let.
+7 │ locked_c = 30
+hint: Declare it with var locked_c: Int (or Int locked_c) if it needs to change.

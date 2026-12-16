@@ -1,0 +1,22 @@
+Using default config
+default
+missing error was: FileNotFound
+value: zero!
+finally 0
+other: Error plain text
+finally 1
+got 5
+finally 2
+quota: 3 over quota by 3
+working
+defer 2
+defer 1
+after work: disk gone
+Division by zero.
+IndexError
+total 16
+k 3
+k 0
+asm: UnsupportedError
+pointer: UnsupportedError
+44 65535 31 3 2.5

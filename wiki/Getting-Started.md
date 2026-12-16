@@ -1,0 +1,89 @@
+# Getting started
+
+## 1. Install Java 21
+
+RBIScript runs on Java 21 or newer.
+
+| System | Command |
+| --- | --- |
+| Arch / CachyOS | `sudo pacman -S jre21-openjdk` |
+| Windows | `winget install EclipseAdoptium.Temurin.21.JDK` |
+| macOS | `brew install --cask temurin@21` |
+| Others | [adoptium.net](https://adoptium.net/) |
+
+## 2. Install rbis
+
+**Linux and macOS**
+
+```sh
+curl -fsSL https://script.etworks.xyz/install.sh | sh
+```
+
+**Windows (PowerShell)**
+
+```powershell
+irm https://script.etworks.xyz/install.ps1 | iex
+```
+
+Both installers download the newest release, check every file against its SHA-256 and put `rbis` in your user
+folder (`~/.rbis/bin` or `%LOCALAPPDATA%\RBIScript\bin`). The Windows one adds it to your PATH and adds
+*Run with RBIScript* to the right-click menu of `.rbis` files. Run either one again to update.
+
+You can also download `rbis.jar` from [Releases](https://github.com/Edx-X11/RBIScript/releases) and run
+`java -jar rbis.jar`.
+
+## 3. Say hello
+
+Make `hello.rbis`:
+
+```rbis
+#!/usr/bin/env rbis
+import rbi.rose
+
+let name = sys.args.first() ?? "world"
+print(rose.pink($"Hello, {name}!"))
+```
+
+Then run it:
+
+```sh
+rbis hello.rbis Maddie
+```
+
+On Linux and macOS you can also `chmod +x hello.rbis` and run `./hello.rbis`.
+
+## 4. Try the prompt
+
+Run `rbis` with nothing after it to open the interactive prompt. Type code and press Enter; unfinished blocks carry
+on to the next line.
+
+```text
+rbis› [x * x for x in 1..5]
+[1, 4, 9, 16, 25]
+rbis› `uname -r`.out
+"6.12.4-arch1-1"
+rbis› :quit
+```
+
+`:help` lists the prompt's commands (`:vars`, `:load`, `:reset`, `:clear`, `:quit`).
+
+## 5. Commands
+
+| Command | What it does |
+| --- | --- |
+| `rbis FILE.rbis [ARGS]` | Run a script (`ARGS` are in `sys.args`) |
+| `rbis` | Open the interactive prompt |
+| `rbis -e "CODE"` | Run one line |
+| `rbis check FILE...` | Find syntax mistakes without running anything |
+| `rbis test [PATH...]` | Run tests (see [[Errors and Testing]]) |
+| `rbis --dry-run FILE` | Print package commands instead of running them |
+| `rbis --no-color ...` | Plain output (also `NO_COLOR=1`) |
+| `rbis version` / `rbis help` | Version and help |
+
+## 6. Editor support
+
+The VS Code extension adds highlighting, snippets and a ▶ button. Download `rbiscript-*.vsix` from
+[Releases](https://github.com/Edx-X11/RBIScript/releases), then in VS Code open the Extensions view, click `···` and
+choose **Install from VSIX...**.
+
+Next: the [[Language Guide]].

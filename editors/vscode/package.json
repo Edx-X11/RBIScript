@@ -1,0 +1,100 @@
+{
+  "name": "rbiscript",
+  "displayName": "RBIScript",
+  "description": "Syntax highlighting, snippets and run commands for RBIScript (.rbis), the RBIndustries scripting language.",
+  "version": "0.1.0",
+  "publisher": "edx-x11",
+  "license": "MIT",
+  "icon": "images/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Edx-X11/RBIScript"
+  },
+  "homepage": "https://script.etworks.xyz/",
+  "bugs": {
+    "url": "https://github.com/Edx-X11/RBIScript/issues"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets"
+  ],
+  "keywords": [
+    "rbiscript",
+    "rbis",
+    "rbindustries",
+    "e_dx",
+    "scripting"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "languages": [
+      {
+        "id": "rbiscript",
+        "aliases": [
+          "RBIScript",
+          "rbis"
+        ],
+        "extensions": [
+          ".rbis"
+        ],
+        "firstLine": "^#!.*\\brbis\\b",
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "rbiscript",
+        "scopeName": "source.rbis",
+        "path": "./syntaxes/rbiscript.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "rbiscript",
+        "path": "./snippets/rbiscript.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "rbiscript.run",
+        "title": "RBIScript: Run this file",
+        "icon": "$(play)"
+      },
+      {
+        "command": "rbiscript.check",
+        "title": "RBIScript: Check this file"
+      },
+      {
+        "command": "rbiscript.test",
+        "title": "RBIScript: Run tests in this folder"
+      },
+      {
+        "command": "rbiscript.repl",
+        "title": "RBIScript: Open the REPL"
+      }
+    ],
+    "menus": {
+      "editor/title/run": [
+        {
+          "command": "rbiscript.run",
+          "when": "resourceLangId == rbiscript",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "RBIScript",
+      "properties": {
+        "rbiscript.command": {
+          "type": "string",
+          "default": "rbis",
+          "description": "The rbis command (or the full path to it)."
+        }
+      }
+    }
+  }
+}

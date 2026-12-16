@@ -1,0 +1,172 @@
+# Shell and system
+
+RBIScript is meant to replace bash for installers and system scripts, so commands are short to write and safe by
+default.
+
+## Running commands
+
+| Form | What it does |
+| --- | --- |
+| `$ cmd args` | Runs the command with its output shown live. If it fails, the script stops with a `ShellError` (catchable). |
+| `` `cmd` `` | Runs the command and gives back a result: `.out`, `.err`, `.code`, `.ok`, `.lines()`, `.json()`. Never throws by itself. |
+| `sh.run(cmd, check: true, capture: false, cwd:, env:, input:)` | Full control. |
+
+```rbis
+$ sudo pacman -Syu
+let gpu = `lspci | grep -i vga`
+if gpu.ok and gpu.out.contains("NVIDIA") {
+    $ sudo pacman -S --needed nvidia-open
+} else if gpu.err != "" {
+    print(rose.red("GPU check failed: {gpu.err}"))
+}
+```
+
+Commands run through `bash -o pipefail` when bash is installed (so a failure anywhere in a pipe counts), otherwise
+`sh`; on Windows without bash, `cmd.exe`. A `$` line ends at the end of the line; end a line with `\` to carry on.
+
+### Putting values in commands
+
+`{expr}` inside a command is **quoted for the shell**. Spaces, quotes, `$` and backticks in a value can't split the
+command or run something else. A list becomes several arguments:
+
+```rbis
+var driver = "nvidia-open"
+var flags = ["--needed", "--noconfirm"]
+$ sudo pacman -S {flags} {driver}        // pacman -S --needed --noconfirm nvidia-open
+
+let name = "Baa Baa"
+$ echo "hello {name}"                    // works inside "..." and '...' too
+```
+
+`${HOME}` and `$HOME` are left for the shell. `{}` on its own (as in `find -exec {} \;`) stays as written.
+
+### When a command fails
+
+```rbis
+try {
+    $ make install
+} catch (ShellError e) {
+    print("failed with code {e.code}")
+}
+
+pkg.install("steam") or { failed += 1 }  // keep going instead of stopping
+`false` or { print("handled") }          // a failed result counts as false
+`systemctl is-active sshd`.check()       // turn a failed result into a ShellError
+```
+
+A `ShellError` has `.code`, `.command`, `.out` and `.err`, and its message names the command.
+
+## Interactive commands: expect
+
+For tools that ask questions, `expect` answers them in order, like Tcl's Expect:
+
+```rbis
+expect $ sudo fdisk /dev/sdX timeout 60.sec {
+    on "Command (m for help):" => send "g\n"
+    on "Command (m for help):" => send "n\n"
+    on "First sector"          => send "\n"
+    on "Command (m for help):" => send "w\n"
+}
+```
+
+Each step waits for its text (or a `regex("...")`) to appear in the output, then sends the answer or runs a block.
+Output is shown as it comes; if a prompt never shows up within the timeout (30 seconds unless you set one), you get a
+`TimeoutError`. The command talks through a pipe, so programs that insist on a real terminal (some password prompts)
+won't answer; use their own non-interactive options for those.
+
+## Environment variables
+
+```rbis
+let user = $USER ?? "root"
+env.set("RUSTFLAGS", "-C target-cpu=native")   // seen by every command after this
+env.get("EDITOR", "nano")
+```
+
+## Packages: sys.pkg
+
+`pkg` works out the package manager: **pacman** (with **yay** or **paru** for the AUR), **apt**, **dnf**, **zypper**,
+**apk**, **brew** or **winget**, plus **flatpak**.
+
+```rbis
+pkg.install(["steam", "gamemode"])          // pacman -S --needed --noconfirm ...
+pkg.install("alcom-bin", aur: true)         // through yay or paru
+pkg.install("nvidia-open", confirm: true)   // let pacman ask
+pkg.flatpak("com.discordapp.Discord")
+pkg.installed("steam")                      // true or false
+pkg.remove("orphan")
+pkg.update()                                // the whole system
+pkg.manager()                               // "pacman", "apt", ...
+pkg.aur_helper()                            // "paru", "yay" or null
+```
+
+`sudo` is added unless you're already root. A failed install is a `PackageError` (a kind of `ShellError`).
+
+**Dry runs:** `rbis --dry-run setup.rbis` (or `RBIS_DRY_RUN=1`) prints every package command instead of running it.
+
+## Hardware: sys.hw
+
+```rbis
+hw.gpu()        // {vendor: "nvidia", name: "GeForce RTX 4060", model: "..."} or null
+hw.gpus()       // every GPU (from lspci, Windows' video controllers or system_profiler)
+hw.cpu()        // {model, threads, vendor}
+hw.ram()        // {total_gb, total, total_bytes}
+hw.audio()      // {server: "pipewire" | "pulseaudio" | "alsa" | "windows" | "none", cards: [...]}
+hw.vr()         // headsets on USB: HTC, Valve, Meta (Oculus), Pimax, Bigscreen
+hw.cpu_temp()   // e.g. 54.0 celsius, or null
+hw.is_laptop()
+hw.is_vm()
+```
+
+GPU and VR detection on Linux use `lspci` and `lsusb` (the `pciutils` and `usbutils` packages).
+
+## Processes
+
+`sys.processes()` gives every process as an object you can filter, sort and stop:
+
+```rbis
+sys.processes()
+    |> where(_.memory_mb != null and _.memory_mb > 500)
+    |> sort_by(_.memory_mb, :desc)
+    |> each { |proc| print("{proc.name}: {proc.memory_mb} MB") }
+```
+
+Each has `pid`, `name`, `command`, `user`, `cpu_time`, `cpu_percent` (its average since it started), `memory_mb`
+(Linux), `kill()` (`kill(force: true)` to force) and `alive()`.
+
+## Kernel files: @sysfs
+
+A variable can be a file, so reading it reads the file and setting it writes it:
+
+```rbis
+@sysfs("/sys/class/backlight/intel_backlight/brightness")
+var screen_brightness: int
+
+screen_brightness = 450          // writes the file (needs permission)
+```
+
+## Files and paths
+
+```rbis
+let config = p"~/.config/rbiscript"
+config.mkdir()
+let file = config / "settings.json"        // '/' joins, like Python's pathlib
+json.write(file, { theme: "rose" })
+file.read()            file.write("text")      file.append("more")
+file.exists()          file.is_dir()           file.size()
+file.name   file.stem   file.ext   file.parent
+config.list()          config.glob("**.json")  config.walk()
+file.copy_to(p"/tmp/x")    file.move_to(p"/tmp/y")    file.delete()
+fs.temp(dir: true)     fs.sha256(file)
+
+using (log = fs.open(p"/tmp/log.txt", "w")) {
+    log.write_line("closed for you at the end of the block")
+}
+```
+
+Writes go to a temporary file first and then replace the original, so a crash can't leave half a file.
+
+## sys
+
+`sys.os` (`"linux"`, `"windows"`, `"macos"`), `sys.arch`, `sys.args`, `sys.user`, `sys.home`, `sys.pid`,
+`sys.cpu_count`, `sys.hostname()`, `sys.cwd()`, `sys.is_root()`, `sys.uptime()`, `sys.processes()`,
+`sys.script()`, `sys.exit(code)` (or just `exit(code)`), `sys.is_linux` / `is_windows` / `is_mac`, `sys.version`.

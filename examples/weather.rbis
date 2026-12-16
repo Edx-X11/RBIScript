@@ -1,0 +1,16 @@
+#!/usr/bin/env rbis
+// Live weather from EDX Live Weather: the same data as the VRChat board and `rbi weather`.
+//   rbis weather.rbis            the place nearest your time zone
+//   rbis weather.rbis Glasgow    a place by name
+import rbi.weather
+
+let place = sys.args.first()
+try {
+    if place == null { weather.show() } else { weather.show(place) }
+    let now = weather.now(place ?? "Glasgow")
+    if (now.temp_c ?? 99) < 3 {
+        print(rose.sky("Cold out. Take a jacket."))
+    }
+} catch (HttpError e) {
+    print(rose.red("Weather is offline right now: {e.message}"))
+}
