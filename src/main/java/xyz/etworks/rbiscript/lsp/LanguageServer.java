@@ -479,6 +479,7 @@ public final class LanguageServer {
                 Map.entry("supervisor", "Restarts failed tasks: strategy `:one_for_one`, `:one_for_all` or `:rest_for_one`."),
                 Map.entry("script", "A Papyrus-style script with `on init`, timers and `on event(:name)`."),
                 Map.entry("service", "Code that runs in the background: `service Name(start: :login) { }`. `rbis service install file.rbis` makes it a systemd unit, Windows scheduled task or LaunchAgent."),
+                Map.entry("grain", "One object per id that takes one call at a time: `grain Wallet { }`, then `Wallet.get(\"maddie\")`. With `@persist` its fields are kept between runs."),
                 Map.entry("fuzz", "A test RBIScript fills in: `fuzz \"name\" (text: String) { }` runs with many made-up values and shrinks any failure."),
                 Map.entry("peg", "A Janet-style grammar: `peg { n: capture(digits), \"bpm\" }`."),
                 Map.entry("expect", "Answers an interactive command's prompts: `expect $ cmd { on \"?\" => send \"y\\n\" }`."),
@@ -564,7 +565,7 @@ public final class LanguageServer {
             return switch (kind) {
                 case "fn" -> 3;
                 case "method" -> 2;
-                case "class", "behavior", "view", "script" -> 7;
+                case "class", "behavior", "view", "script", "grain" -> 7;
                 case "struct" -> 22;
                 case "enum" -> 13;
                 case "interface" -> 8;
@@ -578,7 +579,7 @@ public final class LanguageServer {
             return switch (kind) {
                 case "fn" -> 12;
                 case "method" -> 6;
-                case "class", "behavior", "view", "script", "supervisor", "service" -> 5;
+                case "class", "behavior", "view", "script", "supervisor", "service", "grain" -> 5;
                 case "struct" -> 23;
                 case "enum" -> 10;
                 case "interface" -> 11;
@@ -725,7 +726,7 @@ public final class LanguageServer {
         }
 
         private static boolean isType(Decl d) {
-            return List.of("class", "struct", "behavior", "view", "script", "interface", "enum").contains(d.kind);
+            return List.of("class", "struct", "behavior", "view", "script", "grain", "interface", "enum").contains(d.kind);
         }
 
         /** A declaration's name sits after its keyword: find it on the line so the editor highlights the name. */

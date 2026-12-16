@@ -51,7 +51,7 @@ WIKI_LINKS["Home"] = "index.html"
 
 KEYWORDS = set("""if else unless match for in while loop break continue return try catch finally throw defer using
 after spawn await expect on send""".split())
-DECL = set("""let var const fn class struct enum interface impl type behavior view state script supervisor service fuzz peg init body import as is
+DECL = set("""let var const fn class struct enum interface impl type behavior view state script supervisor service fuzz grain peg init body import as is
 implements extends static pub priv readonly mut unsafe coroutine chan test bench new and or not timeout""".split())
 TYPES = set("""Int Float String Bool List Map Table Any Void Symbol Path Fn Tuple Range Dec int float string str bool
 list map table any void dec u8 u16 u32 u64 i8 i16 i32 i64 f32 f64""".split())

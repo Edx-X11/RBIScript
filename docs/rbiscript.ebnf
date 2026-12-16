@@ -34,7 +34,7 @@ FnDecl          = { Decorator } [ Visibility ] [ "static" ]
 ParamList       = Param { "," Param } [ "," ] ;
 Param           = [ "mut" ] [ "..." ] ( "self" | IDENT [ ":" Type ] | Type IDENT ) [ "=" Expr ] ;
 
-ClassDecl       = { Decorator } ( "class" | "struct" ) IDENT [ GenericParams ]
+ClassDecl       = { Decorator } ( "class" | "struct" | "grain" ) IDENT [ GenericParams ]   (* grain: one per id, Name.get(id) *)
                   { ( ":" | "implements" | "extends" | "," ) Type } "{" { Member } "}" ;
 BehaviorDecl    = { Decorator } "behavior" IDENT "{" { Member } "}" ;
 ViewDecl        = "view" IDENT "{" { Member } "}" ;

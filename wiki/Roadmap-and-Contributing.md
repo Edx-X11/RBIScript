@@ -8,6 +8,8 @@
   `defer`, `using`, imports of modules and files
 - Shell: `$` lines, backticks, safe quoting, `expect`, packages (pacman/AUR and others), hardware, processes, `@sysfs`
 - Concurrency: `spawn`/`await`, channels, coroutines, `after`, all taking fair turns
+- The opt-in `ai` module (Anthropic, OpenAI-compatible servers, Ollama; `@tool` functions, `ai.extract`), `@persist`
+  values and `sys.state` snapshots, Orleans-style `grain`s
 - `service` blocks (systemd and udev, Windows scheduled tasks, macOS LaunchAgents), `fuzz` blocks, and views in
   real windows (`show()`) or pictures (`snapshot()`)
 - Udon-inspired behaviors (events by name, `@synced` + `sync()`, ownership), Papyrus-style `script`s with timers and
@@ -24,12 +26,10 @@
 These came from E_DX's ideas list. They're **not in rbis yet**; this is the order they're likely to arrive.
 
 **Next**
-- An opt-in AI module (`ask claude { }`, `@tool`, local models): needs keys or models, so never on by default
-- State snapshots (`snapshot()` / `restore()` of a running script's state) and Orleans-style `grain` actors
-
-**Later**
 - Rebol-style dialects (`ui.render [...]`, `os.net.rules [...]`) and SQL-like `select ... from ... where`
 - Lucid-style `pre(x)` signals and Inform-style `rule "..." when ... { }`
+
+**Later**
 - Capabilities (`cap<ReadOnly, "/var/health">`), Roc-style platforms and Nix-style `with env(packages: [...])`
 
 **Needs a native target** (rbis runs on the JVM): real `unsafe` memory access, `asm!`, `#include` / `C.` calls,

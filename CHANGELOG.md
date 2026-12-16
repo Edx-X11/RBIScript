@@ -3,6 +3,19 @@
 Releases are numbered `<series>.<build>`; the series is `revision` in `pom.xml`. Every release is on the
 [releases page](https://github.com/Edx-X11/RBIScript/releases).
 
+## 0.5
+
+- **The `ai` module** (off until you turn it on): `ai.ask`, `ai.chat`, `ai.extract(text, as: Struct)` and
+  `@tool("...")` functions the model may call. Claude through Anthropic's API (Bearer key, `anthropic-version:
+  2026-10-21`), OpenAI and any OpenAI-compatible server, Ollama for models on your own computer, and `ai.mock` for
+  tests. `AIError`s say what to fix. CI checks both request formats and a tool round trip against a fake server.
+- **`@persist` values**: a `var` keeps its value between runs, saved when it changes and when the script ends;
+  `@persist(file: ...)` to share one file between scripts. `sys.state`: `path`, `save`, `forget`, `clear`,
+  `snapshot` and `restore`.
+- **Grains** (from Orleans): `grain Wallet { }`, then `Wallet.get("maddie")`: one per id, one call at a time (a
+  second caller waits, even while the first call sleeps), and with `@persist` their fields are kept between runs.
+  `Wallet.ids()`, `Wallet.forget(id)`.
+
 ## 0.4
 
 - **Services**: a `service Name(start:, restart:, after:) { }` block becomes a real service with

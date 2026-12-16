@@ -1,8 +1,8 @@
 # Behaviors, scripts, supervisors, views and states
 
 RBIScript borrows ideas from game engines and long-running systems, for ordinary programs: **behaviors** take
-ideas from VRChat's Udon, **scripts** from Bethesda's Papyrus, **supervisors** from Erlang, **views** from SwiftUI
-and **states** from WitcherScript. None of them need those engines; they're just good ways to write event-driven
+ideas from VRChat's Udon, **scripts** from Bethesda's Papyrus, **supervisors** from Erlang, **views** from SwiftUI,
+**states** from WitcherScript, **grains** from Microsoft Orleans and **saved state** from Smalltalk. None of them need those engines; they're just good ways to write event-driven
 code.
 
 ## Behaviors (ideas from Udon)
@@ -204,3 +204,54 @@ tracker.on_tick()               // the Workout version
 tracker.state                   // :Workout
 tracker.goto_state(null)        // runs `on exit`, back to the class's own methods
 ```
+
+## Values that last (ideas from Smalltalk)
+
+`@persist` keeps a variable's value between runs. It takes its saved value when the script starts, and it's saved
+whenever it changes (and when the script ends, so changes inside lists and tables are kept too):
+
+```rbis
+@persist var runs = 0
+@persist var seen: List<String> = []
+runs += 1
+seen.push(time.today())
+print("This is run {runs}.")
+```
+
+Each script has its own file in `~/.rbis/state` (set `RBIS_STATE_DIR` to move them). `@persist(file: "shared.json")`
+uses a file of your choosing, which several scripts can share. Values are kept as JSON; structs come back as
+structs and decimals stay exact when the variable says its type. If a saved value no longer fits (the type
+changed), rbis says so and the variable starts from its first value.
+
+`sys.state` looks after them: `path()`, `save()`, `forget("name")`, `clear()`, and snapshots of every `var` in the
+script: `let snap = sys.state.snapshot()` saves them, `sys.state.restore(snap)` puts them back.
+
+## Grains (ideas from Orleans)
+
+A grain is an object you get by id. There's one per id, made the first time it's asked for, and it handles **one call
+at a time**: a second caller waits until the first call has finished, even while that call sleeps, downloads or runs
+a command. So its fields never change halfway through a call, which a plain class can't promise once tasks are
+involved.
+
+```rbis
+@persist
+grain Wallet {
+    var coins: Int = 0
+    fn add(n: Int) {
+        let before = coins
+        sleep(5.ms)                  // another task's add() waits here instead of clashing
+        coins = before + n
+    }
+    fn balance() => coins
+}
+
+Wallet.get("maddie").add(5)          // the same Wallet every time for "maddie"
+Wallet.get("kyota").balance()        // a different one
+Wallet.ids()                         // ["kyota", "maddie"]
+```
+
+Inside a grain, `id` is its id. With `@persist` (or `@persist(dir: ...)`), each grain's fields are saved after every
+call and loaded the next time it's asked for, so a grain picks up where it left off, even after a restart.
+`Wallet.forget("kyota")` removes one. Calling `Wallet()` directly is an error: grains come from `get`. Two grains
+calling each other at the same moment would wait for each other, so rbis gives up after a minute and says so.
+
