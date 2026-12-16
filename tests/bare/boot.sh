@@ -18,8 +18,8 @@ for f in /usr/share/ovmf/OVMF.fd /usr/share/OVMF/OVMF.fd /usr/share/qemu/OVMF.fd
 # boot ISO LOG [UEFI [SECONDS]]: runs QEMU until the kernel says it's halting (or the time is up), serial port into LOG
 boot() {
   set -- "$1" "$2" "${3:-}" "${4:-150}"
-  if [ "$3" = uefi ]; then fw="-bios $ovmf"; else fw=""; fi
-  qemu-system-x86_64 -M q35 -m 256M -cdrom "$1" -boot d -serial "file:$2" -display none -no-reboot $fw &
+  if [ "$3" = uefi ]; then firmware="-bios $ovmf"; else firmware=""; fi
+  qemu-system-x86_64 -M q35 -m 256M -cdrom "$1" -boot d -serial "file:$2" -display none -no-reboot $firmware &
   pid=$!
   i=0
   while [ $i -lt "$4" ]; do
@@ -48,12 +48,12 @@ expect uefi.log "UEFI"
 
 # Interrupts: a breakpoint is caught and the kernel carries on; a page fault is caught with its address
 rbis build "$here/fixtures/interrupts.rbis" -o interrupts.elf --iso > /dev/null
-for fw in bios uefi; do
-  boot interrupts.iso "int-$fw.log" "$([ $fw = uefi ] && echo uefi)"
+for mode in bios uefi; do
+  boot interrupts.iso "int-$mode.log" "$mode"
   for line in "[PASS] int3 caught" "back after int3: 1" "[PASS] page fault (vector 14" "at address 16" "hhdm: true" "usable memory over 1 MiB: true"; do
-    if ! grep -qF "$line" "int-$fw.log"; then echo "boot test (interrupts, $fw): the serial port never said '$line'. It said:"; cat "int-$fw.log"; exit 1; fi
+    if ! grep -qF "$line" "int-$mode.log"; then echo "boot test (interrupts, $mode): the serial port never said '$line'. It said:"; cat "int-$mode.log"; exit 1; fi
   done
-  if grep -q "FAIL" "int-$fw.log"; then cat "int-$fw.log"; exit 1; fi
+  if grep -q "FAIL" "int-$mode.log"; then cat "int-$mode.log"; exit 1; fi
 done
 echo "boot test: interrupts work on BIOS and UEFI (breakpoint caught and resumed, page fault caught at its address)."
 
