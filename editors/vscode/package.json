@@ -1,7 +1,7 @@
 {
   "name": "rbiscript",
   "displayName": "RBIScript",
-  "description": "Syntax highlighting, snippets and run commands for RBIScript (.rbis), the RBIndustries scripting language.",
+  "description": "Errors as you type, completion, hover, go-to-definition and an outline for RBIScript (.rbis), the RBIndustries scripting language, plus syntax highlighting, snippets and run commands.",
   "version": "0.1.0",
   "publisher": "edx-x11",
   "license": "MIT",
@@ -29,7 +29,9 @@
     "scripting"
   ],
   "main": "./extension.js",
-  "activationEvents": [],
+  "activationEvents": [
+    "onLanguage:rbiscript"
+  ],
   "contributes": {
     "languages": [
       {
@@ -75,6 +77,10 @@
       {
         "command": "rbiscript.repl",
         "title": "RBIScript: Open the REPL"
+      },
+      {
+        "command": "rbiscript.restartServer",
+        "title": "RBIScript: Restart the language server"
       }
     ],
     "menus": {
@@ -93,6 +99,11 @@
           "type": "string",
           "default": "rbis",
           "description": "The rbis command (or the full path to it)."
+        },
+        "rbiscript.languageServer": {
+          "type": "boolean",
+          "default": true,
+          "description": "Use the RBIScript language server (rbis lsp) for errors as you type, completion, hover, go-to-definition and the outline. Needs rbis 0.3 or newer."
         }
       }
     }

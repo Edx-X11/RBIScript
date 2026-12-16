@@ -7,30 +7,30 @@
   placeholders, comprehensions, `|>` pipelines, tuples, unpacking, Lua tables, symbols, units, exact decimals,
   `defer`, `using`, imports of modules and files
 - Shell: `$` lines, backticks, safe quoting, `expect`, packages (pacman/AUR and others), hardware, processes, `@sysfs`
-- Concurrency: `spawn`/`await`, channels, coroutines, `after`
+- Concurrency: `spawn`/`await`, channels, coroutines, `after`, all taking fair turns
 - Udon-inspired behaviors (events by name, `@synced` + `sync()`, ownership), Papyrus-style `script`s with timers and
-  system events, Erlang-style `supervisor`s, text-drawn views, class `state`s, `@wrap`
+  system events (power, network, USB, VR headsets, disk space), Erlang-style `supervisor`s with three
+  strategies, `fs.watch`, text-drawn views, class `state`s, `@wrap`
 - Janet-style `peg { }` grammars
 - RBI modules: rose, crate (.rbicrate v1.0), weather, baafetch
-- Tools: the prompt, `rbis check`, `rbis test` with `test`/`bench` blocks, friendly errors, the VS Code extension
+- Tools: the prompt, `rbis check`, `rbis test` with `test`/`bench` blocks, friendly errors, the language server
+  (`rbis lsp`) and the VS Code extension that uses it, the Arch `PKGBUILD`, and `rbi script` in the RBIndustries
+  Archive tool
 
 ## Planned
 
 These came from E_DX's ideas list. They're **not in rbis yet**; this is the order they're likely to arrive.
 
 **Next**
-- `rbi script file.rbis`: run RBIScript from inside rbi.jar
-- An AUR package (`rbiscript-bin`) and the VS Code extension on Open VSX
-- A language server (completion, go-to-definition, errors as you type)
-- More supervisor strategies (`:one_for_all`, `:rest_for_one`) and more system events
+- `service` blocks that become systemd units and udev rules (an RBIScript file that installs itself as a service)
+- `fuzz` blocks next to `test` and `bench`
+- A graphical view renderer for RBI OS apps
 
 **Later**
-- A graphical view renderer for RBI OS apps
-- `service` blocks that become systemd units and udev rules
 - Rebol-style dialects (`ui.render [...]`, `os.net.rules [...]`) and SQL-like `select ... from ... where`
 - Lucid-style `pre(x)` signals and Inform-style `rule "..." when ... { }`
 - Capabilities (`cap<ReadOnly, "/var/health">`), Roc-style platforms and Nix-style `with env(packages: [...])`
-- `fuzz` blocks, state snapshots and Orleans-style `grain` actors
+- State snapshots and Orleans-style `grain` actors
 - An opt-in AI module (`ask claude { }`, `@tool`, `~=`, local models): needs keys or models, so never on by default
 
 **Needs a native target** (rbis runs on the JVM): real `unsafe` memory access, `asm!`, `#include` / `C.` calls,

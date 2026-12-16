@@ -1,0 +1,48 @@
+// Supervisor strategies: which tasks start again when one fails.
+
+var starts = {}
+var tries = 0
+
+fn steady(name) {
+    starts[name] = (starts[name] ?? 0) + 1
+    loop { sleep(5.ms) }
+}
+
+fn flaky() {
+    starts["flaky"] = (starts["flaky"] ?? 0) + 1
+    tries += 1
+    sleep(20.ms)
+    if tries == 1 { throw ValueError("first try fails") }
+}
+
+fn run(strategy) {
+    starts = {}
+    tries = 0
+    supervisor S(strategy: strategy) {
+        spawn steady("first")
+        spawn flaky()
+        spawn steady("last")
+    }
+    sleep(700.ms)          // one failure, a 200 ms wait, then the restart
+    let running = S.running()
+    S.stop()
+    print(strategy, starts["first"], starts["flaky"], starts["last"], running, S.wait())
+}
+
+run(:one_for_one)       // only flaky starts again
+run(:one_for_all)       // everything starts again
+run(:rest_for_one)      // flaky and the ones after it
+
+// fs.watch reports created, changed and deleted files
+let dir = fs.temp(dir: true)
+var seen = []
+let w = fs.watch(dir) { |c| seen.push("{c.kind} {c.name}") }
+sleep(200.ms)
+fs.write(dir / "notes.txt", "one")
+sleep(700.ms)
+fs.write(dir / "notes.txt", "two")
+sleep(700.ms)
+fs.delete(dir / "notes.txt")
+sleep(700.ms)
+w.stop()
+print(seen)

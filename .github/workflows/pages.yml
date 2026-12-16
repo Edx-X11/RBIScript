@@ -49,10 +49,27 @@ jobs:
           mvn -B -ntp -q -DskipTests package
           java -jar target/rbis.jar --no-color examples/tour.rbis > /tmp/tour.txt
 
-      - name: Look up the latest release
+      # After a release, ask for that release by its tag: GitHub's "latest" answer can lag a minute behind and
+      # once gave the previous version. The tag is v<series>.<run number of the Release run>.
+      - name: Look up the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api "repos/${GITHUB_REPOSITORY}/releases/latest" > /tmp/release.json || echo '{}' > /tmp/release.json
+          RELEASE_RUN: ${{ github.event.workflow_run.run_number }}
+        run: |
+          tag=""
+          if [ -n "$RELEASE_RUN" ]; then
+            series=$(sed -n 's:.*<revision>\(.*\)</revision>.*:\1:p' pom.xml | head -1 | sed 's/-dev$//')
+            tag="v$series.$RELEASE_RUN"
+          fi
+          for attempt in 1 2 3 4 5 6; do
+            if [ -n "$tag" ] && gh api "repos/${GITHUB_REPOSITORY}/releases/tags/$tag" > /tmp/release.json 2>/dev/null; then
+              echo "Using $tag"; exit 0
+            fi
+            [ -z "$tag" ] && break
+            echo "Release $tag isn't visible yet; waiting ($attempt)"; sleep 10
+          done
+          gh api "repos/${GITHUB_REPOSITORY}/releases/latest" > /tmp/release.json || echo '{}' > /tmp/release.json
+          echo "Using latest: $(python3 -c 'import json; print(json.load(open("/tmp/release.json")).get("tag_name", "none"))')"
 
       - name: Build the site
         run: |

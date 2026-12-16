@@ -1,5 +1,6 @@
 package xyz.etworks.rbiscript.lib;
 
+import xyz.etworks.rbiscript.runtime.Devices;
 import xyz.etworks.rbiscript.runtime.*;
 
 import java.io.IOException;
@@ -245,6 +246,7 @@ final class SysLib {
                     }
                 })
                 .fn("vr", a -> vr(in))
+                .fn("usb", a -> usb())
                 .fn("is_vm", a -> {
                     if (Shell.WINDOWS) return false;
                     try {
@@ -335,25 +337,23 @@ final class SysLib {
         return t;
     }
 
-    /** Connected VR headsets, found by USB vendor id (HTC, Valve, Oculus/Meta, Pimax, Bigscreen). */
+    /** Connected VR headsets (Valve, HTC VIVE, Meta, Pimax, Bigscreen), from the USB devices plugged in. */
     static List<Object> vr(Interpreter in) {
         List<Object> out = new ArrayList<>();
-        if (Shell.WINDOWS || Shell.which("lsusb") == null) return out;
-        ShellResult r = Shell.capture("lsusb", in.cwd, Map.of(), "");
-        if (!r.ok()) return out;
-        Map<String, String> vendors = Map.of("0bb4", "HTC", "28de", "Valve", "2833", "Meta (Oculus)", "0483", "Pimax", "35bd", "Bigscreen");
-        for (String l : r.out().split("\n")) {
-            int idx = l.indexOf("ID ");
-            if (idx < 0 || l.length() < idx + 12) continue;
-            String vid = l.substring(idx + 3, idx + 7).toLowerCase(Locale.ROOT);
-            if (vendors.containsKey(vid)) {
-                RTable t = new RTable();
-                t.put("vendor", vendors.get(vid));
-                t.put("device", l.substring(idx + 12).strip());
-                t.put("usb_id", l.substring(idx + 3, idx + 12));
-                out.add(t);
-            }
+        for (Devices.Usb d : Devices.headsets(Devices.usb())) {
+            RTable t = d.toTable();
+            t.put("vendor", Devices.maker(d));
+            t.put("device", d.name());
+            out.add(t);
         }
+        return out;
+    }
+
+    /** Every USB device plugged in (empty when this system can't say). */
+    static List<Object> usb() {
+        List<Object> out = new ArrayList<>();
+        List<Devices.Usb> all = Devices.usb();
+        if (all != null) for (Devices.Usb d : all) out.add(d.toTable());
         return out;
     }
 

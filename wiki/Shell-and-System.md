@@ -112,7 +112,8 @@ hw.gpus()       // every GPU (from lspci, Windows' video controllers or system_p
 hw.cpu()        // {model, threads, vendor}
 hw.ram()        // {total_gb, total, total_bytes}
 hw.audio()      // {server: "pipewire" | "pulseaudio" | "alsa" | "windows" | "none", cards: [...]}
-hw.vr()         // headsets on USB: HTC, Valve, Meta (Oculus), Pimax, Bigscreen
+hw.vr()         // headsets on USB: HTC VIVE, Valve Index, Meta, Pimax, Bigscreen (Linux and Windows)
+hw.usb()        // every USB device: [{name, vendor_id, product_id, usb_id}]
 hw.cpu_temp()   // e.g. 54.0 celsius, or null
 hw.is_laptop()
 hw.is_vm()
@@ -165,6 +166,15 @@ using (log = fs.open(p"/tmp/log.txt", "w")) {
 ```
 
 Writes go to a temporary file first and then replace the original, so a crash can't leave half a file.
+
+**Watching files:** `fs.watch` calls a block when something in a folder (or one file) is created, changed or
+deleted. Several quick saves of one file count once, and the program keeps running until you `stop()` it:
+
+```rbis
+let w = fs.watch(p"~/Documents/notes", recursive: true) { |change|
+    if change.kind == :changed { print("saved: {change.name}") }   // :created, :changed or :deleted
+}
+```
 
 ## sys
 

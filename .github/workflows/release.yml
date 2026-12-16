@@ -70,8 +70,14 @@ jobs:
           cp target/rbis.jar release/rbis.jar
           cp dist/rbis dist/rbis.cmd dist/install.sh dist/install.ps1 release/
           mv "rbiscript-$VERSION.vsix" release/
+          cp LICENSE release/LICENSE
           jar_sum=$(sha256sum release/rbis.jar | cut -d' ' -f1)
-          sed -e "s/@VERSION@/$VERSION/" -e "s/@JAR_SHA256@/$jar_sum/" packaging/aur/PKGBUILD.in > release/PKGBUILD
+          licence_sum=$(sha256sum release/LICENSE | cut -d' ' -f1)
+          sed -e "s/@VERSION@/$VERSION/" -e "s/@JAR_SHA256@/$jar_sum/" -e "s/@LICENSE_SHA256@/$licence_sum/" \
+            packaging/aur/PKGBUILD.in > release/PKGBUILD
+          bash -n release/PKGBUILD
+          packaging/aur/srcinfo.sh release/PKGBUILD > aur-srcinfo
+          cat aur-srcinfo
           (cd release && sha256sum $(ls | grep -v -e '^SHA256SUMS$') > SHA256SUMS && cat SHA256SUMS)
 
       - name: Publish the release
@@ -100,3 +106,62 @@ jobs:
             --target "$GITHUB_SHA" \
             --latest
           echo "### Released RBIScript $VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+      # The steps below publish to other stores once their secret is set (Settings -> Secrets and variables ->
+      # Actions). Without the secret they say so and skip; a store being down never fails the release.
+
+      - name: Publish the extension to Open VSX (needs the OVSX_TOKEN secret)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OVSX_TOKEN: ${{ secrets.OVSX_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ -z "$OVSX_TOKEN" ]; then echo "No OVSX_TOKEN secret: skipping Open VSX."; exit 0; fi
+          npx --yes ovsx@0 create-namespace edx-x11 -p "$OVSX_TOKEN" || true   # only needed the first time
+          npx --yes ovsx@0 publish "release/rbiscript-$VERSION.vsix" -p "$OVSX_TOKEN"
+          echo "Published to Open VSX: https://open-vsx.org/extension/edx-x11/rbiscript" >> "$GITHUB_STEP_SUMMARY"
+          gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json body -q .body > notes-now.md
+          printf '\n%s\n' "**Open VSX:** [edx-x11.rbiscript](https://open-vsx.org/extension/edx-x11/rbiscript) (VSCodium, Cursor and others)" >> notes-now.md
+          gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --notes-file notes-now.md
+
+      - name: Publish the extension to the VS Code Marketplace (needs the VSCE_PAT secret)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ -z "$VSCE_PAT" ]; then echo "No VSCE_PAT secret: skipping the Marketplace."; exit 0; fi
+          npx --yes @vscode/vsce@3 publish --packagePath "release/rbiscript-$VERSION.vsix" -p "$VSCE_PAT"
+          echo "Published to the VS Code Marketplace" >> "$GITHUB_STEP_SUMMARY"
+          gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json body -q .body > notes-now.md
+          printf '\n%s\n' "**VS Code Marketplace:** search for *RBIScript* in the Extensions view" >> notes-now.md
+          gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --notes-file notes-now.md
+
+      - name: Publish rbiscript-bin to the AUR (needs the AUR_SSH_KEY secret)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ -z "$AUR_SSH_KEY" ]; then echo "No AUR_SSH_KEY secret: skipping the AUR."; exit 0; fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$AUR_SSH_KEY" > ~/.ssh/aur && chmod 600 ~/.ssh/aur
+          ssh-keyscan -t ed25519,rsa aur.archlinux.org >> ~/.ssh/known_hosts 2>/dev/null
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/aur -o IdentitiesOnly=yes"
+          git clone ssh://aur@aur.archlinux.org/rbiscript-bin.git aur   # an empty clone the first time is fine
+          cp release/PKGBUILD aur/PKGBUILD
+          cp aur-srcinfo aur/.SRCINFO
+          cd aur
+          git config user.name "Maddie/Matta"
+          git config user.email "142403504+Edx-X11@users.noreply.github.com"
+          git add PKGBUILD .SRCINFO
+          if git diff --cached --quiet; then echo "The AUR already has $VERSION."; exit 0; fi
+          git commit -m "Update to $VERSION"
+          git push origin HEAD:master
+          echo "Published to the AUR: https://aur.archlinux.org/packages/rbiscript-bin" >> "$GITHUB_STEP_SUMMARY"
+          gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json body -q .body > notes-now.md
+          printf '\n%s\n' "**AUR:** \`yay -S rbiscript-bin\`" >> notes-now.md
+          gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --notes-file notes-now.md

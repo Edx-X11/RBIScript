@@ -5,6 +5,7 @@ import xyz.etworks.rbiscript.lang.SyntaxError;
 import xyz.etworks.rbiscript.runtime.Builtins;
 import xyz.etworks.rbiscript.runtime.CallArgs;
 import xyz.etworks.rbiscript.runtime.ErrorPrinter;
+import xyz.etworks.rbiscript.runtime.Gil;
 import xyz.etworks.rbiscript.runtime.Interpreter;
 import xyz.etworks.rbiscript.runtime.RFunction;
 import xyz.etworks.rbiscript.runtime.RbisException;
@@ -136,15 +137,19 @@ final class TestRunner {
         }
         for (RFunction t : in.tests) {
             String f = null;
+            Gil.enter();
             try {
                 in.callFunction(t, CallArgs.of(in));
             } catch (RbisException e) {
                 f = e.error.kind + ": " + e.error.message;
+            } finally {
+                Gil.exit();
             }
             report("  " + file.getFileName() + " › " + t.name, f);
         }
         if (bench) {
             for (RFunction b : in.benches) {
+                Gil.enter();
                 try {
                     long runs = 0;
                     long start = System.nanoTime();
@@ -156,6 +161,8 @@ final class TestRunner {
                     out.println(fmt.colour("#8cb0e8", "  ⏱ ") + file.getFileName() + " › " + b.name + ": " + human(per) + " per run (" + runs + " runs)");
                 } catch (RbisException e) {
                     report("  bench " + b.name, e.error.kind + ": " + e.error.message);
+                } finally {
+                    Gil.exit();
                 }
             }
         }
