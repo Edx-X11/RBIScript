@@ -29,6 +29,8 @@ Both installers download the newest release, check every file against its SHA-25
 folder (`~/.rbis/bin` or `%LOCALAPPDATA%\RBIScript\bin`). The Windows one adds it to your PATH and adds
 *Run with RBIScript* to the right-click menu of `.rbis` files. Run either one again to update.
 
+**Arch:** `yay -S rbiscript-bin` (or `paru -S rbiscript-bin`) installs it from the AUR, with updates.
+
 You can also download `rbis.jar` from [Releases](https://github.com/Edx-X11/RBIScript/releases) and run
 `java -jar rbis.jar`.
 

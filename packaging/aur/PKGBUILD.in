@@ -3,21 +3,20 @@
 pkgname=rbiscript-bin
 pkgver=@VERSION@
 pkgrel=1
-pkgdesc="RBIScript: the RBIndustries scripting language (rbis)"
+pkgdesc="The RBIndustries scripting language for installers, system tools and automation"
 arch=('any')
 url="https://script.etworks.xyz/"
 license=('MIT')
 depends=('java-runtime>=21')
 optdepends=('pciutils: GPU detection (hw.gpu)'
-            'usbutils: VR headset detection (hw.vr)'
             'yay: AUR installs from scripts'
             'paru: AUR installs from scripts')
 provides=('rbiscript' 'rbis')
 conflicts=('rbiscript')
 source=("rbis-${pkgver}.jar::https://github.com/Edx-X11/RBIScript/releases/download/v${pkgver}/rbis.jar"
-        "LICENSE-${pkgver}::https://raw.githubusercontent.com/Edx-X11/RBIScript/v${pkgver}/LICENSE")
+        "LICENSE-${pkgver}::https://github.com/Edx-X11/RBIScript/releases/download/v${pkgver}/LICENSE")
 sha256sums=('@JAR_SHA256@'
-            'SKIP')
+            '@LICENSE_SHA256@')
 noextract=("rbis-${pkgver}.jar")
 
 package() {

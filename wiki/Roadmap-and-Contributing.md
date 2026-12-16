@@ -22,7 +22,6 @@ These came from E_DX's ideas list. They're **not in rbis yet**; this is the orde
 
 **Next**
 - `rbi script file.rbis`: run RBIScript from inside rbi.jar
-- An AUR package (`rbiscript-bin`) and the VS Code extension on Open VSX
 
 **Later**
 - A graphical view renderer for RBI OS apps
