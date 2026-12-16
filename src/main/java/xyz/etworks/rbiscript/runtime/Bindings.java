@@ -16,6 +16,18 @@ final class Bindings {
 
     static void applyDecorators(Interpreter in, Binding b, Node.VarDecl d, Env env) {
         for (Node.Decorator dec : d.decorators()) {
+            if (dec.name().equals("persist") || dec.name().equals("saved")) {
+                Path file = null;
+                for (Node.Arg a : dec.args()) {
+                    if ("file".equals(a.name()) || a.name() == null) file = Fs.path(in, in.eval(a.value(), env));
+                }
+                try {
+                    in.state().attach(d.name(), b, env, file);
+                } catch (State.Mismatch m) {
+                    // the saved value no longer fits: keep the starting value
+                }
+                continue;
+            }
             if (dec.name().equals("sysfs") || dec.name().equals("file")) {
                 if (dec.args().isEmpty()) throw RbisException.type("@" + dec.name() + " needs a path: @sysfs(\"/sys/class/...\")");
                 Object path = in.eval(dec.args().get(0).value(), env);

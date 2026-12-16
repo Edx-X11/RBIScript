@@ -66,6 +66,8 @@ public final class Interpreter {
     public volatile String runningService;
     /** Whether a service block ran (so --service with a wrong name can say so). */
     public boolean serviceRan;
+    /** The script's top-level scope (for sys.state snapshots). */
+    public Env mainEnv;
     public final Events events = new Events(this);
     private ScheduledExecutorService scheduler;
     public Source mainSource;
@@ -130,6 +132,7 @@ public final class Interpreter {
         mainSource = src;
         Block program = Parser.parse(src);
         Env env = new Env(globals);
+        mainEnv = env;
         Object last = runIn(program, env, "<main>", src);
         Binding main = env.vars.get("main");
         if (main != null && main.value instanceof RFunction f) {
@@ -916,6 +919,7 @@ public final class Interpreter {
             }
             if (b.sysfs != null) Bindings.writeSysfs(b, value);
             b.value = value;
+            if (b.persist != null) b.persist.changed();
             if (b.hook != null) runHook(b.hookParam, b.hook, b.hookEnv, value, null);
             return;
         }
@@ -1510,5 +1514,20 @@ public final class Interpreter {
 
     public void shutdown() {
         if (scheduler != null) scheduler.shutdownNow();
+        if (state != null) {
+            try {
+                state.save(); // @persist values changed inside lists and tables are kept too
+            } catch (RbisException e) {
+                err.println(colour("#ec7a98", e.error.message));
+            }
+        }
+    }
+
+    private State state;
+
+    /** This script's saved values (@persist and sys.state). */
+    public synchronized State state() {
+        if (state == null) state = new State(this);
+        return state;
     }
 }
