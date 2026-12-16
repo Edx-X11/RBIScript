@@ -75,6 +75,7 @@ public final class Modules {
         std.put("baafetch", baafetch);
         std.put("events", events);
         std.put("net", net);
+        std.put("ai", Ai.module(in)); // off until a script turns it on (see Ai)
 
         Env g = in.globals;
         for (var e : std.entrySet()) g.define(e.getKey(), e.getValue(), false);

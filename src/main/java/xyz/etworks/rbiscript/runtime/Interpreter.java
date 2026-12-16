@@ -49,6 +49,10 @@ public final class Interpreter {
     /** bench "name" { } blocks (for rbis test --bench). */
     public final List<RFunction> benches = new ArrayList<>();
     public final List<RFunction> fuzzes = new ArrayList<>();
+    /** Functions marked @tool, which ai.ask(..., tools: :all) offers to the model. */
+    public final List<RFunction> toolFunctions = new ArrayList<>();
+    /** Per-run state that library modules keep (ai settings, persisted values...). */
+    public final Map<String, Object> extras = new java.util.concurrent.ConcurrentHashMap<>();
 
     static boolean isIdentifier(String s) {
         return s.matches("[A-Za-z_][A-Za-z0-9_]*");
@@ -260,6 +264,7 @@ public final class Interpreter {
                     benches.add(fn);
                     if (!isIdentifier(d.name())) return null;
                 }
+                if (fn.hasDecorator("tool")) toolFunctions.add(fn);
                 if (fn.hasDecorator("fuzz")) {
                     fuzzes.add(fn);
                     if (!isIdentifier(d.name())) return null;

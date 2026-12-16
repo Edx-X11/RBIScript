@@ -1,0 +1,27 @@
+// The ai module with its mock provider: tools, extract and chat, with nothing sent anywhere.
+// The weather tool the model can call.
+@tool("Gets the weather for a city, in Celsius.")
+fn weather_for(city: String, days: Int = 1) {
+    return {city: city, temp_c: 7, sky: "light rain", days: days}
+}
+
+struct Person { name: String, age: Int, city: String? }
+
+ai.off()
+try { ai.ask("hi") } catch (AIError e) { print("off:", e.message) }
+
+ai.mock([
+    {tool: "weather_for", input: {city: "Glasgow"}},
+    "It's 7°C with light rain in Glasgow.",
+    "{\"name\": \"Maddie\", \"age\": 26, \"city\": \"Glasgow\"}",
+    "Hello again!"
+])
+print(ai.status())
+print(ai.ask("What's the weather in Glasgow?", tools: :all, system: "Be brief."))
+let r = ai.requests()
+print(r.len(), r[0].tools, r[1].messages.map(m => m.role), r[1].messages[2].results)
+let p = ai.extract("Maddie is 26 and lives in Glasgow.", as: Person)
+print(p, typeof(p))
+let chat = ai.chat(system: "Friendly.")
+print(chat.say("Hi!"))
+print(chat.history())

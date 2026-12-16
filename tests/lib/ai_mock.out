@@ -1,0 +1,7 @@
+off: AI is off, so nothing was sent.
+{on: true, provider: :mock, model: null}
+It's 7°C with light rain in Glasgow.
+2 ["weather_for"] [:user, :assistant, :user] ["\{\"city\":\"Glasgow\",\"temp_c\":7,\"sky\":\"light rain\",\"days\":1\}"]
+Person { name: "Maddie", age: 26, city: "Glasgow" } Person
+Hello again!
+[{role: :user, text: "Hi!"}, {role: :assistant, text: "Hello again!"}]
