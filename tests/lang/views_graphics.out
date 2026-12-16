@@ -1,0 +1,9 @@
+rows go down: true
+buttons sit side by side: true
+the Spacer pushes 'calm' to the right: true
+everything fits in 300 px: true
+long text wraps: true
+toggles stretch across: true
+82 false
+300 true true 300
+600

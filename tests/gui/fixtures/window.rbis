@@ -1,0 +1,18 @@
+// Opened by tests/gui/run.sh on a virtual screen; a robot clicks it.
+view Counter {
+    @state var clicks: Int = 0
+    @state var night: Bool = true
+    body {
+        VStack {
+            Text("Clicks: {clicks}").font(:title)
+            Toggle("Night mode", is_on: night) { |on| night = on }
+            Button("Add one") { clicks += 1 }
+        }
+    }
+}
+let c = Counter()
+let w = c.show(title: "RBIScript window test", width: 360, height: 220)
+after 7.sec => {
+    print("clicks after the robot:", c.clicks, "night:", c.night)
+    w.close()
+}

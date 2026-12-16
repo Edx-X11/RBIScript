@@ -115,6 +115,45 @@ final class Builtin {
                 if (o.cls.kind.equals("view")) return fn("tree", a -> new ArrayList<Object>(in.renderView(o)));
                 return Methods.NONE;
             }
+            case "show", "open" -> { // a real window (needs a screen)
+                if (!o.cls.kind.equals("view")) return Methods.NONE;
+                return fn(name, a -> {
+                    Object h = a.named("height", null);
+                    return ViewWindow.show(in, o, a.str(0, "title", o.cls.name), (int) a.integer(1, "width", 420),
+                            h == null ? null : (int) Types.toLong(h), Gfx.Theme.of(a.named("theme", null)));
+                });
+            }
+            case "snapshot", "save_picture" -> { // draws it to a PNG, no screen needed
+                if (!o.cls.kind.equals("view")) return Methods.NONE;
+                return fn(name, a -> {
+                    java.nio.file.Path p = Fs.path(in, a.get(0));
+                    Object h = a.named("height", null);
+                    double scale = a.named("scale", 1L) instanceof Number n ? n.doubleValue() : 1.0;
+                    try {
+                        int[] size = Gfx.snapshot(in.renderView(o), p.toFile(), (int) a.integer(1, "width", 420),
+                                h == null ? null : (int) Types.toLong(h), Gfx.Theme.of(a.named("theme", null)), Math.max(0.5, Math.min(4, scale)));
+                        RTable t = new RTable();
+                        t.put("path", new RPath(p));
+                        t.put("width", (long) size[0]);
+                        t.put("height", (long) size[1]);
+                        return t;
+                    } catch (java.io.IOException e) {
+                        throw RbisException.of("IOError", "Can't save the picture to " + p + ": " + e.getMessage());
+                    }
+                });
+            }
+            case "layout" -> { // where each piece lands, as tables: for tests
+                if (!o.cls.kind.equals("view")) return Methods.NONE;
+                return fn(name, a -> {
+                    java.awt.image.BufferedImage probe = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                    java.awt.Graphics2D g = probe.createGraphics();
+                    Gfx.hints(g);
+                    Object h = a.named("height", null);
+                    Gfx.Box root = Gfx.layout(in.renderView(o), (int) a.integer(0, "width", 420), h == null ? null : (int) Types.toLong(h), g);
+                    g.dispose();
+                    return Gfx.boxes(root);
+                });
+            }
             case "class", "type" -> {
                 return o.cls;
             }
