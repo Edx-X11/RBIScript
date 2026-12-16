@@ -374,6 +374,24 @@ public final class Interpreter {
                 rules.add(this, r, env);
                 return null;
             }
+            case Assert as -> {
+                Object left = null, right = null;
+                boolean ok;
+                if (as.cond() instanceof Binary b && List.of("==", "!=", "<", ">", "<=", ">=").contains(b.op())) {
+                    left = eval(b.l(), env);
+                    right = eval(b.r(), env);
+                    ok = Values.truthy(Ops.binary(this, b.op(), left, right));
+                } else {
+                    ok = Values.truthy(eval(as.cond(), env));
+                }
+                if (!ok) {
+                    String msg = as.message() != null ? Values.str(eval(as.message(), env)) + " (assert " + as.source() + ")"
+                            : "assert " + as.source();
+                    if (as.cond() instanceof Binary) msg += " (left side: " + Values.repr(left) + ", right side: " + Values.repr(right) + ")";
+                    throw RbisException.of("AssertError", msg);
+                }
+                return null;
+            }
             case Extern ex -> {
                 List<String> types = new ArrayList<>(), names = new ArrayList<>();
                 for (Param p : ex.params()) {

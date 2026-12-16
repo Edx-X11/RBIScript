@@ -483,6 +483,7 @@ public final class LanguageServer {
                 Map.entry("service", "Code that runs in the background: `service Name(start: :login) { }`. `rbis service install file.rbis` makes it a systemd unit, Windows scheduled task or LaunchAgent."),
                 Map.entry("grain", "One object per id that takes one call at a time: `grain Wallet { }`, then `Wallet.get(\"maddie\")`. With `@persist` its fields are kept between runs."),
                 Map.entry("dialect", "A little language for `#[ ]` blocks (from Rebol): `dialect Lights { on (room: Word) => ... }`, then `Lights #[on kitchen]`. Phrases are words and `(slot: Type)`s; `?` makes a part optional, `...` takes several."),
+                Map.entry("assert", "Checks something is true: `assert total == 3` or `assert ok, \"why\"`. On failure it shows the code and both sides of a comparison."),
                 Map.entry("extern", "A C function: `extern \"c\" fn strlen(s: string): u64`, called inside `unsafe { }`. Types: i8-i64, u8-u64, f32, f64, bool, string, pointers."),
                 Map.entry("layout", "C-style memory layout: `layout Header packed { magic: u32, flags: u8 { ready: 1, mode: 3 }, name: char[16] }`. `Header.new()`, `Header.at(ptr)`, `.size`, `.offset_of(name)`."),
                 Map.entry("unsafe", "Raw memory and C calls happen inside `unsafe { }`: `*p`, `p[i]`, `extern` functions, `mem.view`, `mem.string`."),

@@ -94,7 +94,9 @@ fn total(...nums) => nums.sum()          // the rest of the arguments, as a list
 Return types go after `:` or `->`. A function whose last statement is an expression returns it.
 
 **Lambdas:** `x => x * 2`, `(a, b) => a + b`, `fn(x: Int) { ... }`, Ruby-style blocks `{ |item| ... }`, and
-`_` placeholders: `users.where(_.active)` is `users.where(u => u.active)`.
+`_` placeholders: `users.where(_.active)` is `users.where(u => u.active)`. After `=>`, `{ ... }` is a block of
+statements, except that `{name: value, ...}` is a table, so `users.map(u => {name: u.name, age: u.age})` gives
+tables back.
 
 ```rbis
 5.times { |i| print("Attempt #{i}") }
@@ -116,7 +118,7 @@ let avg_resting_bpm = raw_heart_samples
 
 ## Control flow
 
-```rbis
+```rbis-fragment
 if cpu > 80 { warn() } else if cpu > 50 { note() } else { relax() }
 retry() unless connected                 // postfix if / unless
 return early() if user == null
@@ -431,6 +433,10 @@ var heart: Int<bpm> = 60    // a plain number takes the unit
 
 Time units: `ms sec min hr day week frames` (60 frames a second), and spelled out: `2.seconds`, `30.minutes`,
 `1.hour`, `3.days`.
+
+Data sizes convert too: `b kb mb gb tb` count in 1000s (the way disks are sold) and `kib mib gib tib` in 1024s
+(the way memory is counted). `12.5.gb + 400.mb` is `12.9 gb`, `1.gib.to(:mib)` is `1024 mib`, `2.gb / 500.mb` is
+`4.0`, and `1.gb > 900.mb` is true. Mixing kinds (`5.sec + 1.gb`) is a `TypeError`.
 
 ## Exact decimals
 

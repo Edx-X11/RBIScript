@@ -188,7 +188,7 @@ public final class Values {
         if (a instanceof List<?> x && b instanceof List<?> y) return deepEquals(x, y);
         if (a instanceof Tuple x && b instanceof Tuple y) return deepEquals(x.items(), y.items());
         if (a instanceof Quantity x && b instanceof Quantity y) {
-            if (x.isTime() && y.isTime()) return x.seconds() == y.seconds();
+            if (x.sameKind(y)) return x.base() == y.base();
             return x.unit().equals(y.unit()) && x.value() == y.value();
         }
         if (a instanceof RObject x && b instanceof RObject y) {
@@ -223,7 +223,7 @@ public final class Values {
         }
         if (a instanceof String x && b instanceof String y) return x.compareTo(y);
         if (a instanceof Quantity x && b instanceof Quantity y) {
-            if (x.isTime() && y.isTime()) return Double.compare(x.seconds(), y.seconds());
+            if (x.sameKind(y)) return Double.compare(x.base(), y.base());
             if (!x.unit().equals(y.unit())) {
                 throw RbisException.type("Can't compare " + x.unit() + " with " + y.unit() + ".");
             }

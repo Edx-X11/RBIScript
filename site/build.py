@@ -24,27 +24,37 @@ REPO = "Edx-X11/RBIScript"
 SITE_URL = "https://script.etworks.xyz/"
 RELEASES = f"https://github.com/{REPO}/releases"
 
-GUIDE = [  # (wiki file, page, nav title, description)
+GUIDE = [  # (wiki file, page, nav title, description, group)
     ("Getting-Started.md", "getting-started.html", "Get started",
-     "Install RBIScript on Linux, Windows or macOS, run your first .rbis script and try the interactive prompt."),
+     "Install RBIScript on Linux, Windows or macOS, run your first .rbis script, use the prompt and set up your editor.", "Learn"),
+    ("Tutorial.md", "tutorial.html", "Tutorial",
+     "Build a complete tool step by step: values, functions, lists, shell commands, errors, files, classes, tests, services and sandboxing.", "Learn"),
+    ("Coming-from-Other-Languages.md", "coming-from.html", "From other languages",
+     "RBIScript side by side with Python, Bash, C#, Java and JavaScript: the same idea in each.", "Learn"),
+    ("Cookbook.md", "cookbook.html", "Cookbook",
+     "Short, complete RBIScript recipes: backups, Arch setup, graphics drivers, logs, web APIs, Discord, VRChat logs, services and more.", "Learn"),
     ("Language-Guide.md", "language.html", "Language",
-     "The RBIScript language: types in two styles, functions, pipelines, structs, classes, enums and match, errors, concurrency and units."),
+     "The RBIScript language: types in two styles, functions, pipelines, structs, classes, enums and match, queries, dialects and native code.", "Reference"),
     ("Shell-and-System.md", "shell.html", "Shell & system",
-     "Run commands safely, install packages with pacman and the AUR, detect GPUs and VR headsets, automate installers with expect."),
+     "Run commands safely, install packages, detect hardware, services, environments, capabilities and platforms.", "Reference"),
     ("Standard-Library.md", "library.html", "Library",
-     "RBIScript's built-in functions and modules: strings, lists, json, http, time, math and terminal questions."),
+     "RBIScript's built-in functions and modules: strings, lists, json, http, time, math, terminal questions, ai, ui and more.", "Reference"),
     ("RBI-Modules.md", "rbi-modules.html", "RBI modules",
-     "E_DX Rose colours, .rbicrate archives, EDX Live Weather and baafetch, built into RBIScript."),
+     "E_DX Rose colours, .rbicrate archives, EDX Live Weather and baafetch, built into RBIScript.", "Reference"),
     ("Behaviors-Views-and-States.md", "engines.html", "Behaviors & scripts",
-     "Event-driven code: behaviors with ideas from Udon, Papyrus-style scripts, Erlang-style supervisors, SwiftUI-style views and class states."),
+     "Event-driven code: behaviors with ideas from Udon, Papyrus-style scripts, supervisors, views, states, grains and rules.", "Reference"),
     ("Errors-and-Testing.md", "testing.html", "Errors & tests",
-     "Friendly errors, try/catch, ? and or fallbacks, defer, and rbis test with test and bench blocks."),
+     "Friendly errors, try/catch, ? and or fallbacks, defer, and rbis test with test, fuzz and bench blocks.", "Reference"),
+    ("CLI-Reference.md", "cli.html", "CLI reference",
+     "Every rbis command and option: running, checking, testing, services, sandbox flags, environment variables and exit codes.", "Reference"),
+    ("FAQ-and-Troubleshooting.md", "faq.html", "FAQ & help",
+     "Answers to common RBIScript questions and fixes for common problems with installing, running and editors.", "Project"),
     ("Grammar-and-Internals.md", "internals.html", "Internals",
-     "RBIScript's grammar rules and how the rbis interpreter is built in Java 21."),
+     "RBIScript's grammar rules and how the rbis interpreter is built in Java 21.", "Project"),
     ("Roadmap-and-Contributing.md", "roadmap.html", "Roadmap",
-     "What works in RBIScript today, what's planned next, and how to contribute."),
+     "What works in RBIScript today, what's left, and how to contribute.", "Project"),
 ]
-WIKI_LINKS = {Path(f).stem.replace("-", " "): page for f, page, _, _ in GUIDE}
+WIKI_LINKS = {Path(f).stem.replace("-", " "): page for f, page, _, _, _ in GUIDE}
 WIKI_LINKS["Home"] = "index.html"
 
 # ============================================================================================== highlighting
@@ -121,7 +131,7 @@ def code_block(code: str, lang: str = "rbis") -> str:
     return f'<div class="code"><span class="code-lang">{html.escape(label)}</span><pre><code>{inner}</code></pre></div>'
 
 
-FENCE = re.compile(r"^```(\w*)\n(.*?)^```\s*$", re.M | re.S)
+FENCE = re.compile(r"^```([\w-]*)\n(.*?)^```\s*$", re.M | re.S)
 
 
 def render_markdown(text: str) -> str:
@@ -129,7 +139,7 @@ def render_markdown(text: str) -> str:
 
     def stash(m):
         key = f"CODEBLOCK{len(blocks)}X"
-        blocks[key] = code_block(m.group(2).rstrip("\n"), m.group(1))
+        blocks[key] = code_block(m.group(2).rstrip("\n"), m.group(1).replace("-fragment", ""))  # rbis-fragment: not checked
         return f"\n{key}\n"
 
     text = FENCE.sub(stash, text)
@@ -171,8 +181,8 @@ def jsonld(rel: dict | None) -> str:
 
 
 def page(title: str, body: str, current: str, description: str, extra_head: str = "", robots: str = "index, follow") -> str:
-    nav = [("index.html", "Home"), ("getting-started.html", "Get started"), ("language.html", "Language"),
-           ("shell.html", "Shell"), ("library.html", "Library"), ("roadmap.html", "Roadmap"),
+    nav = [("index.html", "Home"), ("getting-started.html", "Get started"), ("tutorial.html", "Tutorial"),
+           ("docs.html", "Docs"), ("cookbook.html", "Cookbook"), ("examples.html", "Examples"),
            (f"https://github.com/{REPO}", "GitHub")]
     links = "".join(f'<a href="{href}"{" aria-current=\"page\"" if href == current else ""}>{label}</a>' for href, label in nav)
     full_title = "RBIScript: the RBIndustries scripting language" if current == "index.html" else f"{title} · RBIScript"
@@ -210,6 +220,10 @@ def page(title: str, body: str, current: str, description: str, extra_head: str 
 <header class="top">
   <a class="brand" href="index.html"><span class="brand-mark">.rbis</span> RBIScript</a>
   <nav aria-label="Site">{links}</nav>
+  <div class="search" role="search">
+    <input type="search" id="q" placeholder="Search the docs  /" aria-label="Search the docs" autocomplete="off">
+    <div class="results" id="results" hidden></div>
+  </div>
   <button class="theme" type="button" aria-label="Switch between dark and light" title="Dark / light">◐</button>
 </header>
 <main id="main">
@@ -389,6 +403,9 @@ def home(rel: dict | None, tour: str | None, window: bool = False) -> str:
   <h2 id="next">Where next</h2>
   <ul class="next">
     <li><a href="getting-started.html">Get started</a>: install it and run your first script</li>
+    <li><a href="tutorial.html">The tutorial</a>: build a complete tool, one idea at a time</li>
+    <li><a href="cookbook.html">The cookbook</a>: short, complete answers to common jobs</li>
+    <li><a href="docs.html">All the docs</a>: the language, the library, the CLI and more</li>
     <li><a href="language.html">The language guide</a>: everything it does, with examples</li>
     <li><a href="shell.html">Shell &amp; system</a>: commands, packages, hardware and files</li>
     <li><a href="rbi-modules.html">RBI modules</a>: rose, crate, weather and baafetch</li>
@@ -396,6 +413,18 @@ def home(rel: dict | None, tour: str | None, window: bool = False) -> str:
   </ul>
 </section>
 """
+
+
+def side_nav(current: str) -> str:
+    out, group = [], None
+    for _, p, t, _, g in GUIDE:
+        if g != group:
+            out.append(f'<p class="side-group">{g}</p>')
+            group = g
+        out.append(f'<a href="{p}"{" aria-current=\"page\"" if p == current else ""}>{t}</a>')
+    out.append('<p class="side-group">More</p><a href="docs.html">All docs</a>'
+               f'<a href="examples.html"{" aria-current=\"page\"" if current == "examples.html" else ""}>Examples</a>')
+    return "".join(out)
 
 
 def guide_page(md_file: str, page_name: str, title: str) -> str:
@@ -406,12 +435,92 @@ def guide_page(md_file: str, page_name: str, title: str) -> str:
     if len(toc_items) > 2:
         toc = '<nav class="toc" aria-label="On this page"><p>On this page</p>' + "".join(
             f'<a href="#{i}">{re.sub("<[^>]+>", "", t)}</a>' for i, t in toc_items) + "</nav>"
-    guide_nav = "".join(f'<a href="{p}"{" aria-current=\"page\"" if p == page_name else ""}>{t}</a>' for _, p, t, _ in GUIDE)
+    pages = [(p, t) for _, p, t, _, _ in GUIDE]
+    i = [p for p, _ in pages].index(page_name)
+    prev_link = f'<a class="prev" href="{pages[i - 1][0]}"><span>Previous</span>{pages[i - 1][1]}</a>' if i > 0 else "<span></span>"
+    next_link = f'<a class="next" href="{pages[i + 1][0]}"><span>Next</span>{pages[i + 1][1]}</a>' if i + 1 < len(pages) else ""
+    edit = f'https://github.com/{REPO}/edit/main/wiki/{md_file}'
     return f"""<div class="doc-layout">
-<aside class="side"><nav aria-label="Guide">{guide_nav}</nav></aside>
-<article class="doc">{body}</article>
+<aside class="side"><nav aria-label="Guide">{side_nav(page_name)}</nav></aside>
+<article class="doc">{body}
+<nav class="pager" aria-label="Pages">{prev_link}{next_link}</nav>
+<p class="edit"><a href="{edit}">Suggest a change to this page</a> · the same page is in the <a href="https://github.com/{REPO}/wiki/{md_file[:-3]}">wiki</a></p>
+</article>
 {toc}
 </div>"""
+
+
+def docs_hub() -> str:
+    groups = {}
+    for _, p, t, d, g in GUIDE:
+        groups.setdefault(g, []).append(f'<a class="doc-card" href="{p}"><h3>{esc(t)}</h3><p>{esc(d)}</p></a>')
+    groups.setdefault("More", []).append('<a class="doc-card" href="examples.html"><h3>Examples</h3>'
+                                         '<p>Complete example programs from the repository, with their source.</p></a>')
+    intro = {"Learn": "Start here: install, then learn by building.",
+             "Reference": "Everything in depth, to look things up.",
+             "Project": "Help, how rbis works inside, and what's next.",
+             "More": "Programs to read and run."}
+    sections = "".join(f'<section><h2>{g}</h2><p class="small">{intro.get(g, "")}</p><div class="doc-cards">{"".join(c)}</div></section>'
+                       for g, c in groups.items())
+    return f"""<div class="doc-layout">
+<aside class="side"><nav aria-label="Guide">{side_nav("docs.html")}</nav></aside>
+<article class="doc wide"><h1>Documentation</h1>
+<p class="lede">Everything about RBIScript, from your first script to native code. The same pages are in the
+<a href="https://github.com/{REPO}/wiki">GitHub wiki</a>, and every code example on them is checked against the
+language on every change. Press <kbd>/</kbd> to search.</p>
+{sections}
+</article>
+<span></span>
+</div>"""
+
+
+def examples_page() -> str:
+    items, nav = [], []
+    for f in sorted((ROOT / "examples").glob("*.rbis")):
+        code = f.read_text(encoding="utf-8")
+        lines = code.split("\n")
+        about = []
+        for line in lines[1 if lines and lines[0].startswith("#!") else 0:]:
+            if not line.startswith("//"):
+                break
+            about.append(line[2:].strip())
+        title = f.stem.replace("-", " ").capitalize()
+        anchor = f.stem
+        nav.append(f'<a href="#{anchor}">{esc(title)}</a>')
+        desc = esc(" ".join(a for a in about if a and not a.startswith("rbis ")))
+        items.append(f'<section><h2 id="{anchor}">{esc(title)}</h2><p>{desc}</p>'
+                     f'<p class="small"><code>rbis examples/{f.name}</code> · <a href="https://github.com/{REPO}/blob/main/examples/{f.name}">on GitHub</a></p>'
+                     f'{code_block(code.rstrip(), "rbis")}</section>')
+    return f"""<div class="doc-layout">
+<aside class="side"><nav aria-label="Guide">{side_nav("examples.html")}</nav></aside>
+<article class="doc"><h1>Examples</h1>
+<p class="lede">Complete programs from the <a href="https://github.com/{REPO}/tree/main/examples">examples folder</a>.
+CI runs the ones that need no network or hardware on every change, so they always work with the current rbis.</p>
+{"".join(items)}
+</article>
+<nav class="toc" aria-label="On this page"><p>Examples</p>{"".join(nav)}</nav>
+</div>"""
+
+
+def search_index() -> list:
+    """Every section of every guide page: its page, anchor, heading and plain text, for the search box."""
+    out = []
+    for md_file, page_name, title, _, _ in GUIDE:
+        body = render_markdown((ROOT / "wiki" / md_file).read_text(encoding="utf-8"))
+        parts = re.split(r'(<h[23] id="[^"]+">.*?</h[23]>)', body)
+        anchor, heading = "", title
+        for part in parts:
+            m = re.match(r'<h[23] id="([^"]+)">(.*?)</h[23]>', part)
+            if m:
+                anchor, heading = m.group(1), html.unescape(re.sub("<[^>]+>", "", m.group(2)))
+                continue
+            text = html.unescape(re.sub(r"\s+", " ", re.sub("<[^>]+>", " ", part))).strip()
+            if text or anchor:
+                out.append({"p": page_name, "a": anchor, "t": title, "h": heading, "x": text[:1500]})
+    for f in sorted((ROOT / "examples").glob("*.rbis")):
+        out.append({"p": "examples.html", "a": f.stem, "t": "Examples", "h": f.stem.replace("-", " "),
+                    "x": f.read_text(encoding="utf-8")[:1500]})
+    return out
 
 
 def main() -> None:
@@ -444,12 +553,19 @@ def main() -> None:
     (out / "index.html").write_text(page("Home", home(rel, tour, window), "index.html",
         "RBIScript is a free scripting language for installers, system tools and automation: Python's ease, C# and Java's "
         "structure, safe shell commands, and .rbicrate, weather and E_DX Rose built in.", jsonld(rel)), encoding="utf-8")
-    for md_file, page_name, title, desc in GUIDE:
+    for md_file, page_name, title, desc, _ in GUIDE:
         (out / page_name).write_text(page(title, guide_page(md_file, page_name, title), page_name, desc), encoding="utf-8")
+    (out / "docs.html").write_text(page("Documentation", docs_hub(), "docs.html",
+        "All RBIScript documentation: getting started, a full tutorial, a cookbook, the language and library reference, the CLI and FAQ."),
+        encoding="utf-8")
+    (out / "examples.html").write_text(page("Examples", examples_page(), "examples.html",
+        "Complete RBIScript example programs: installers, a firewall, native code, a platform app, windows, logs and more."),
+        encoding="utf-8")
+    (out / "search.json").write_text(json.dumps(search_index(), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (out / "404.html").write_text(page("Not found", """<section class="hero small-hero"><div class="hero-text">
 <h1>Nothing here.</h1><p class="lede">That page doesn't exist (or moved). <a href="index.html">Back home</a>.</p></div></section>""",
         "404.html", "Page not found.", robots="noindex"), encoding="utf-8")
-    pages = ["", *[p for _, p, _, _ in GUIDE]]
+    pages = ["", *[p for _, p, _, _, _ in GUIDE], "docs.html", "examples.html"]
     (out / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
         + "".join(f"  <url><loc>{SITE_URL}{p}</loc></url>\n" for p in pages) + "</urlset>\n", encoding="utf-8")
     (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE_URL}sitemap.xml\n", encoding="utf-8")

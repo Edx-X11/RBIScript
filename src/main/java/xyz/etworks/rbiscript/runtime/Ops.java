@@ -215,7 +215,7 @@ public final class Ops {
             if (op.equals("+") || op.equals("-")) {
                 Quantity yy = y;
                 if (!x.unit().equals(y.unit())) {
-                    if (x.isTime() && y.isTime()) yy = y.to(x.unit());
+                    if (x.sameKind(y)) yy = y.to(x.unit());
                     else throw RbisException.type("Can't " + (op.equals("+") ? "add" : "subtract") + " <" + y.unit() + "> "
                             + (op.equals("+") ? "to" : "from") + " <" + x.unit() + ">.");
                 }
@@ -223,8 +223,8 @@ public final class Ops {
                 return new Quantity(v, x.unit(), x.whole() && yy.whole() && v == Math.rint(v));
             }
             if (op.equals("/")) {
-                if (x.unit().equals(y.unit()) || (x.isTime() && y.isTime())) {
-                    double ratio = x.isTime() ? x.seconds() / y.seconds() : x.value() / y.value();
+                if (x.sameKind(y)) {
+                    double ratio = x.base() / y.base();
                     return ratio;
                 }
             }

@@ -1,0 +1,11 @@
+12.9 gb 1024 mib true 4.0 1.5 gb 3000 gb
+90.0 sec true true
+Can't add <gb> to <sec>.
+[{n: 1, sq: 1}, {n: 2, sq: 4}]
+{sum: 7, product: 12}
+{two: true}
+9
+assert 2 + 2 == 5 (left side: 4, right side: 5)
+shouting (assert "abc".upper() == "ABD") (left side: "ABC", right side: "ABD")
+assert false
+1

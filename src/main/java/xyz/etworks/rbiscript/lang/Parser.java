@@ -111,6 +111,23 @@ public final class Parser {
                         return new With(pos(w), value, block());
                     }
                 }
+                case "assert" -> { // assert cond [, "message"], also written assert(cond, "message")
+                    if (!peek(1).isOp("=") && !peek(1).isOp(".") && peek(1).kind() != Kind.NEWLINE && peek(1).kind() != Kind.EOF) {
+                        Token kw = next();
+                        Token first = peek();
+                        Node cond = expr();
+                        Token last = t.get(p - 1);
+                        Node message = null;
+                        if (peek().isOp(",")) {
+                            next();
+                            message = expr();
+                        } else if (cond instanceof TupleLit t && t.items().size() == 2 && first.isOp("(")) {
+                            message = t.items().get(1);
+                            cond = t.items().get(0);
+                        }
+                        return new Assert(pos(kw), cond, message, sourceSpan(first, last));
+                    }
+                }
                 case "extern" -> {
                     if ((peek(1).kind() == Kind.STRING || peek(1).kind() == Kind.RAW_STRING) && peek(2).isWord("fn")) {
                         Token kw = next();
@@ -1033,6 +1050,25 @@ public final class Parser {
         next();
         if (fields.isEmpty()) throw err(kw, "A layout needs at least one field.", null);
         return new Layout(pos(kw), name, packed, fields);
+    }
+
+    /** At {@code {name: ...}} or {@code {"key": ...}}: a table literal, not a block (after =>). */
+    private boolean tableAhead() {
+        return peek().isOp("{") && (peek(1).kind() == Kind.IDENT || peek(1).kind() == Kind.STRING) && peek(2).isOp(":");
+    }
+
+    /** The code from {@code from} to {@code to}, as written (for assert messages). */
+    private String sourceSpan(Token from, Token to) {
+        String[] lines = src.text().split("\n", -1);
+        if (from.line() < 1 || from.line() > lines.length) return "";
+        String line = lines[from.line() - 1];
+        int start = Math.max(0, from.col() - 1);
+        int end = line.length();
+        if (to.line() == from.line()) {
+            int len = to.text().length() + (to.kind() == Kind.STRING || to.kind() == Kind.RAW_STRING ? 2 : 0);
+            end = Math.min(line.length(), to.col() - 1 + len);
+        }
+        return start < end ? line.substring(start, end).strip() : line.strip();
     }
 
     /** After the word app: ["name"] uses P1, P2 { ... } */
@@ -2014,7 +2050,7 @@ public final class Parser {
         if (peek().isOp("=>") && !noArrowLambda) { // x => x * 2
             next();
             skipNewlines();
-            Node body = peek().isOp("{") ? block() : expr();
+            Node body = peek().isOp("{") && !tableAhead() ? block() : expr(); // => {name: x} is a table
             return new Lambda(at, "<lambda>", List.of(new Param(w, null, null, false, false)), null, body);
         }
         if (Character.isUpperCase(w.charAt(0)) && peek().isOp("{") && !noBlock && isStructLiteralAhead()) {
@@ -2094,7 +2130,7 @@ public final class Parser {
         List<Param> ps = params(")", null);
         expectOp("=>");
         skipNewlines();
-        Node body = peek().isOp("{") ? block() : expr();
+        Node body = peek().isOp("{") && !tableAhead() ? block() : expr(); // => {name: x} is a table
         return new Lambda(pos(open), "<lambda>", ps, null, body);
     }
 
@@ -2244,7 +2280,7 @@ public final class Parser {
             }
             expectOp("=>");
             skipNewlines();
-            Node body = peek().isOp("{") ? block() : expr();
+            Node body = peek().isOp("{") && !tableAhead() ? block() : expr(); // => {name: x} is a table
             arms.add(new MatchArm(pat, guard, body));
             skipMemberSeparators();
         }
