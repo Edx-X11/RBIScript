@@ -1,0 +1,63 @@
+// A tiny kernel, written in RBIScript. Build and boot it:
+//   rbis build examples/os/hello-kernel.rbis --iso --run          (needs Limine's files, xorriso and QEMU)
+//   rbis build examples/os/hello-kernel.rbis --target linux --run (the same code as a Linux program)
+
+layout Pixel { b: u8, g: u8, r: u8, a: u8 }
+
+const ROSE = 0xF4A7C0
+const NIGHT = 0x1B1726
+
+fn fib(n) {
+    if n < 2 { return n }
+    return fib(n - 1) + fib(n - 2)
+}
+
+fn gradient(fb: *Framebuffer) {
+    for y in 0..<fb.height {
+        let row = (fb.address + y * fb.pitch) as *mut u32
+        let shade = y * 64 / fb.height
+        for x in 0..<fb.width {
+            row[x] = NIGHT + (shade << 16) + shade
+        }
+    }
+}
+
+@entry
+fn kmain() {
+    let fb = framebuffer()
+    if fb != 0 {
+        gradient(fb)
+        fill_rect(fb, 0, 0, fb.width, 6, ROSE)
+    }
+    set_color(ROSE)
+    puts("Hello from RBIScript!\n")
+    set_color(0xE8E0F0)
+    puts("Running with no operating system.\n")
+    if fb != 0 {
+        puts("Screen: ")
+        put_int(fb.width)
+        puts(" x ")
+        put_int(fb.height)
+        puts(", ")
+        put_int(fb.bpp)
+        puts(" bits a pixel\n")
+    }
+    puts("fib(20) = ")
+    put_int(fib(20))
+    puts("\n")
+    var vendor = reserve_vendor()
+    puts("CPU: ")
+    puts(vendor)
+    puts("\nAll done. Halting.\n")
+    halt()
+    return 0
+}
+
+let vendor_buf = reserve(16)
+
+// cpuid leaf 0 puts the CPU maker's name in ebx, edx, ecx.
+fn reserve_vendor() {
+    let out = vendor_buf
+    asm!("mov eax, 0; cpuid; mov rax, qword ptr [rbp - 8]; mov dword ptr [rax], ebx; mov dword ptr [rax + 4], edx; mov dword ptr [rax + 8], ecx")
+    return out
+}

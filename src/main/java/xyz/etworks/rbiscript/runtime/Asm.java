@@ -33,15 +33,18 @@ public final class Asm {
     static final String[] ARGS = {"rdi", "rsi", "rdx", "rcx", "r8", "r9"};
     private static final Set<Integer> CALLEE_SAVED = Set.of(3, 12, 13, 14, 15); // rbx, r12-r15 (rbp is refused)
 
-    private static final Map<String, Integer> ALU = Map.of("add", 0, "or", 1, "adc", 2, "sbb", 3, "and", 4, "sub", 5, "xor", 6, "cmp", 7);
+    static final Map<String, Integer> ALU = Map.of("add", 0, "or", 1, "adc", 2, "sbb", 3, "and", 4, "sub", 5, "xor", 6, "cmp", 7);
     private static final Map<String, Integer> SHIFT = Map.of("rol", 0, "ror", 1, "shl", 4, "sal", 4, "shr", 5, "sar", 7);
-    private static final Map<String, Integer> CC = new HashMap<>();
+    static final Map<String, Integer> CC = new HashMap<>();
 
     static {
         String[][] names = {{"o"}, {"no"}, {"b", "c", "nae"}, {"ae", "nb", "nc"}, {"e", "z"}, {"ne", "nz"}, {"be", "na"}, {"a", "nbe"},
                 {"s"}, {"ns"}, {"p", "pe"}, {"np", "po"}, {"l", "nge"}, {"ge", "nl"}, {"le", "ng"}, {"g", "nle"}};
         for (int i = 0; i < names.length; i++) for (String n : names[i]) CC.put(n, i);
     }
+
+    /** Assembling for bare metal (rbis build): the safety rules for asm! in a running program don't apply. */
+    static final ThreadLocal<Boolean> BARE = ThreadLocal.withInitial(() -> false);
 
     private static final Set<String> PRIVILEGED = Set.of("hlt", "cli", "sti", "in", "out", "ins", "outs", "lgdt", "lidt", "lldt",
             "ltr", "invlpg", "wrmsr", "rdmsr", "clts", "invd", "wbinvd", "lmsw", "swapgs", "sysret", "iret", "iretq", "mov cr",
@@ -55,7 +58,7 @@ public final class Asm {
     public record Result(byte[] code, Set<Integer> saved, int lines) {
     }
 
-    private static RbisException err(int line, String text, String msg, String hint) {
+    static RbisException err(int line, String text, String msg, String hint) {
         RError e = RError.of("AsmError", "asm! line " + line + " (" + text.strip() + "): " + msg);
         if (hint != null) e.hint(hint);
         return e.raise();
@@ -88,7 +91,7 @@ public final class Asm {
 
     // ---------------------------------------------------------------------------------------------- encoding
 
-    private static final class Out {
+    static final class Out {
         final ByteArrayOutputStream b = new ByteArrayOutputStream();
         final Map<String, Integer> labels = new HashMap<>();
         final List<Object[]> fixups = new ArrayList<>(); // {position of rel32, label, line, text}
@@ -111,24 +114,24 @@ public final class Asm {
     }
 
     /** REX for (reg field, rm field): W for 64-bit, R and B for the high registers. */
-    private static void rex(Out o, boolean w, int reg, int rm, boolean force) {
+    static void rex(Out o, boolean w, int reg, int rm, boolean force) {
         int r = 0x40 | (w ? 8 : 0) | ((reg & 8) != 0 ? 4 : 0) | ((rm & 8) != 0 ? 1 : 0);
         if (r != 0x40 || force) o.u8(r);
     }
 
-    private static void modrm(Out o, int reg, int rm) {
+    static void modrm(Out o, int reg, int rm) {
         o.u8(0xC0 | ((reg & 7) << 3) | (rm & 7));
     }
 
     /** op rm, reg (the MR forms: mov, add, sub, xor, cmp, test, xchg...). */
-    private static void mr(Out o, int opcode, Reg rm, Reg reg) {
+    static void mr(Out o, int opcode, Reg rm, Reg reg) {
         rex(o, rm.wide(), reg.n(), rm.n(), false);
         o.u8(opcode);
         modrm(o, reg.n(), rm.n());
     }
 
     /** prefix? 0F op reg, rm (the RM forms: imul, popcnt, lzcnt, tzcnt, cmov). */
-    private static void rm0f(Out o, int prefix, int op, Reg reg, Reg rm) {
+    static void rm0f(Out o, int prefix, int op, Reg reg, Reg rm) {
         if (prefix != 0) o.u8(prefix);
         rex(o, reg.wide(), reg.n(), rm.n(), false);
         o.u8(0x0F);
@@ -137,17 +140,17 @@ public final class Asm {
     }
 
     /** op /digit on a register (inc, dec, not, neg, shifts, ALU with an immediate). */
-    private static void digit(Out o, int opcode, int digit, Reg r) {
+    static void digit(Out o, int opcode, int digit, Reg r) {
         rex(o, r.wide(), 0, r.n(), false);
         o.u8(opcode);
         modrm(o, digit, r.n());
     }
 
-    private static boolean fits8(long v) {
+    static boolean fits8(long v) {
         return v >= -128 && v <= 127;
     }
 
-    private static boolean fits32(long v) {
+    static boolean fits32(long v) {
         return v >= Integer.MIN_VALUE && v <= Integer.MAX_VALUE;
     }
 
@@ -205,39 +208,40 @@ public final class Asm {
         return new Result(code, saved, count);
     }
 
-    private static void one(Out o, int line, String text, Set<Integer> written, Set<String> labels) {
+    static void one(Out o, int line, String text, Set<Integer> written, Set<String> labels) {
         String t = text.strip();
         int sp = t.indexOf(' ');
         String op = (sp < 0 ? t : t.substring(0, sp)).toLowerCase(Locale.ROOT);
         String rest = sp < 0 ? "" : t.substring(sp + 1).strip();
-        if (rest.contains("[")) {
+        boolean bare = BARE.get();
+        if (rest.contains("[") && !bare) {
             throw err(line, text, "memory operands ([...]) aren't available.", "asm! works on registers and numbers, so it can't touch "
                     + "memory it doesn't own. Pass values in as arguments (rdi, rsi, rdx, rcx, r8, r9) and return them in rax.");
         }
         String[] ops = rest.isEmpty() ? new String[0] : rest.split(",");
         for (int i = 0; i < ops.length; i++) ops[i] = ops[i].strip();
-        if (op.equals("int") || op.equals("syscall") || op.equals("sysenter")) {
+        if (!bare && (op.equals("int") || op.equals("syscall") || op.equals("sysenter"))) {
             throw err(line, text, "system calls from asm! aren't allowed: they'd go around every check rbis makes.",
                     "Call the C library instead: extern \"c\" fn getpid(): i32, then unsafe { getpid() }.");
         }
         boolean control = op.equals("mov") && rest.toLowerCase(Locale.ROOT).matches(".*\\b(cr|dr)\\d.*");
-        if (PRIVILEGED.contains(op) || control) {
+        if (!bare && (PRIVILEGED.contains(op) || control)) {
             throw err(line, text, (control ? "moving to or from a control register" : op) + " is privileged: only the operating system's kernel may do it.",
                     "A program running on an operating system is stopped by the CPU if it tries. It's the kind of instruction "
                             + "a kernel or bootloader written in RBIScript would need a native target for.");
         }
-        if (op.equals("push") || op.equals("pop")) {
+        if (!bare && (op.equals("push") || op.equals("pop"))) {
             throw err(line, text, "push and pop aren't available: asm! looks after the stack itself.",
                     "Registers it changes that must be kept (rbx, r12-r15) are saved and put back for you.");
         }
-        if (op.equals("div") || op.equals("idiv")) {
+        if (!bare && (op.equals("div") || op.equals("idiv"))) {
             throw err(line, text, op + " isn't available: dividing by zero would stop the whole program.",
                     "Divide in RBIScript, or use shifts (shr) for powers of two.");
         }
         Reg[] regs = new Reg[ops.length];
         for (int i = 0; i < ops.length; i++) {
             regs[i] = reg(ops[i]);
-            if (regs[i] != null && (regs[i].n() == 4 || regs[i].n() == 5)) {
+            if (!bare && regs[i] != null && (regs[i].n() == 4 || regs[i].n() == 5)) {
                 throw err(line, text, ops[i] + " belongs to the stack, which asm! looks after.", "Use rax, rcx, rdx, rbx, rsi, rdi or r8-r15.");
             }
         }
@@ -422,20 +426,20 @@ public final class Asm {
         o.u32(0);
     }
 
-    private static void need(int line, String text, String[] ops, int n) {
+    static void need(int line, String text, String[] ops, int n) {
         if (ops.length != n) throw err(line, text, "this takes " + n + " operand" + (n == 1 ? "" : "s") + ", not " + ops.length + ".", null);
     }
 
-    private static Reg dest(int line, String text, Reg r) {
+    static Reg dest(int line, String text, Reg r) {
         if (r == null) throw err(line, text, "expected a register here (rax-r15 or eax-r15d).", null);
         return r;
     }
 
-    private static void same(int line, String text, Reg a, Reg b) {
+    static void same(int line, String text, Reg a, Reg b) {
         if (a.wide() != b.wide()) throw err(line, text, "both registers must be the same size (rax and rbx, or eax and ebx).", null);
     }
 
-    private static long number(int line, String text, String s) {
+    static long number(int line, String text, String s) {
         Long v = imm(s);
         if (v == null) throw err(line, text, "'" + s + "' isn't a register or a number.", null);
         return v;

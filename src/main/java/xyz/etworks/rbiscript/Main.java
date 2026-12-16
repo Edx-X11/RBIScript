@@ -34,6 +34,7 @@ public final class Main {
               rbis watch FILE [ARGS...]  run a script, and again every time you save
               rbis explain WORD          what an error, keyword or module means (rbis explain ShellError)
               rbis doctor                check that Java, PATH, packages and the rest are set up
+              rbis build FILE            compile a bare-metal program (a kernel) to machine code; --help for more
               rbis check FILE...         check files for mistakes without running them
               rbis test [PATH...]        run tests: test blocks, @test functions and .out/.err files
               rbis ast FILE              show how a file is read (for debugging the language)
@@ -180,6 +181,9 @@ public final class Main {
             }
             case "doctor" -> {
                 return Tools.doctor(out, err, color);
+            }
+            case "build" -> { // bare metal: a kernel for Limine, or a tiny static Linux program
+                return xyz.etworks.rbiscript.bare.Build.main(args.subList(1, args.size()));
             }
             case "-e", "eval" -> {
                 if (rest.size() < 2) {

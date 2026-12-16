@@ -1,0 +1,3 @@
+class A { }
+@entry
+fn main() { return 0 }

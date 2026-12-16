@@ -69,6 +69,16 @@ jobs:
       - name: Run real x86-64 assembly with asm!
         if: runner.os == 'Linux'
         run: sh tests/asm/run.sh target/rbis.jar
+      - name: Compile bare-metal RBIScript (rbis build) and compare it with GNU as
+        if: runner.os == 'Linux'
+        run: sh tests/bare/run.sh target/rbis.jar
+      - name: Boot a kernel written in RBIScript (Limine, BIOS and UEFI, Secure Boot signing)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -qq qemu-system-x86 xorriso ovmf mtools sbsigntool > /dev/null
+          curl -fsSL https://github.com/Limine-Bootloader/Limine/releases/latest/download/limine-binary.tar.gz | tar xz -C /tmp
+          make -s -C /tmp/limine-binary
+          LIMINE_DIR=/tmp/limine-binary sh tests/bare/boot.sh "$PWD/target/rbis.jar"
       - name: Run real eBPF kernel hooks (bpftrace, as root)
         if: runner.os == 'Linux'
         run: |

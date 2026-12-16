@@ -1,0 +1,154 @@
+// The bare-metal prelude: what every program built with `rbis build` gets, written in RBIScript itself.
+// Text goes to the serial port (COM1) and, on the limine target, onto the screen too. On the linux target it goes
+// to standard output, so the same kernel code can be tried as an ordinary program first.
+
+const COM1 = 0x3F8
+const CELL_W = 12   // the font is 5x7, drawn twice the size, with a gap
+const CELL_H = 18
+
+var con_x = 0
+var con_y = 0
+var con_color = 0xE8E0F0
+var con_scale = 2
+let out_byte = reserve(16)
+
+fn serial_init() {
+    if target_is_linux() { return 0 }
+    outb(COM1 + 1, 0x00)   // no interrupts
+    outb(COM1 + 3, 0x80)   // set the speed...
+    outb(COM1 + 0, 0x03)   // ...38400 baud
+    outb(COM1 + 1, 0x00)
+    outb(COM1 + 3, 0x03)   // 8 bits, no parity, one stop bit
+    outb(COM1 + 2, 0xC7)   // FIFO on
+    outb(COM1 + 4, 0x0B)
+    return 0
+}
+
+// Waits until the port can take a byte (bit 5 of the line status), but gives up after a while, so a machine with no
+// serial port doesn't hang here. Linux's boot code does the same.
+fn serial_putc(c) {
+    var wait = 0xFFFF
+    while (inb(COM1 + 5) & 0x20) == 0 and wait > 0 {
+        pause()
+        wait -= 1
+    }
+    outb(COM1, c)
+    return 0
+}
+
+// Draws one character from the built-in font at a pixel position.
+fn draw_char(fb: *Framebuffer, c, x, y, color) {
+    if c < 32 or c > 126 { c = ord("?") }
+    let glyph = font_glyphs() + (c - 32) * 8
+    for row in 0..<7 {
+        let bits = glyph[row]
+        for col in 0..<5 {
+            if (bits >> (6 - col)) & 1 {
+                fill_rect(fb, x + col * con_scale, y + row * con_scale, con_scale, con_scale, color)
+            }
+        }
+    }
+}
+
+// Fills a rectangle on a 32-bit framebuffer, clipped to the screen.
+fn fill_rect(fb: *Framebuffer, x, y, w, h, color) {
+    if fb == 0 { return 0 }
+    if x < 0 { w = w + x; x = 0 }
+    if y < 0 { h = h + y; y = 0 }
+    if x + w > fb.width { w = fb.width - x }
+    if y + h > fb.height { h = fb.height - y }
+    if w <= 0 or h <= 0 { return 0 }
+    for j in 0..<h {
+        let line = (fb.address + (y + j) * fb.pitch + x * 4) as *mut u32
+        for i in 0..<w { line[i] = color }
+    }
+    return 0
+}
+
+fn screen_putc(c) {
+    let fb = framebuffer()
+    if fb == 0 { return 0 }
+    let cols = fb.width / CELL_W - 2
+    if c == 10 {
+        con_x = 0
+        con_y = con_y + 1
+        return 0
+    }
+    if con_x >= cols {
+        con_x = 0
+        con_y = con_y + 1
+    }
+    if (con_y + 2) * CELL_H >= fb.height { con_y = 0 }   // no scrolling yet: start again at the top
+    draw_char(fb, c, (con_x + 1) * CELL_W, (con_y + 1) * CELL_H, con_color)
+    con_x = con_x + 1
+    return 0
+}
+
+// Writes one character everywhere text goes.
+fn putc(c) {
+    if target_is_linux() {
+        out_byte[0] = c
+        sys_write(out_byte, 1)
+        return 0
+    }
+    if c == 10 { serial_putc(13) }
+    serial_putc(c)
+    screen_putc(c)
+    return 0
+}
+
+// Writes a string (a pointer to bytes ending in 0).
+fn puts(s: *u8) {
+    var i = 0
+    while s[i] != 0 {
+        putc(s[i])
+        i += 1
+    }
+    return i
+}
+
+fn put_int(n) {
+    if n < 0 {
+        putc(ord("-"))
+        n = -n
+    }
+    if n >= 10 { put_int(n / 10) }
+    putc(ord("0") + n % 10)
+    return 0
+}
+
+fn put_hex(n) {
+    puts("0x")
+    var started = 0
+    var shift = 60
+    while shift >= 0 {
+        let d = (n >> shift) & 15
+        if d != 0 or started or shift == 0 {
+            started = 1
+            putc(d < 10 ? ord("0") + d : ord("a") + d - 10)
+        }
+        shift -= 4
+    }
+    return 0
+}
+
+fn set_color(rgb) { con_color = rgb }
+
+fn memset(p: *mut u8, value, n) {
+    for i in 0..<n { p[i] = value }
+    return p
+}
+
+fn memcpy(dst: *mut u8, src: *u8, n) {
+    for i in 0..<n { dst[i] = src[i] }
+    return dst
+}
+
+// Stops the CPU for good.
+fn halt() {
+    if target_is_linux() { return 0 }
+    loop {
+        cli()
+        hlt()
+    }
+}
