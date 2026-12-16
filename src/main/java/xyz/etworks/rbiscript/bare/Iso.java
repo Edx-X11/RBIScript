@@ -102,7 +102,8 @@ final class Iso {
         List<String> cmd = new ArrayList<>(List.of("qemu-system-x86_64", "-M", "q35", "-m", "256M", "-cdrom", image.toString(), "-boot", "d", "-serial", "stdio"));
         if (uefi) {
             Path fw = null;
-            for (String f : List.of("/usr/share/ovmf/OVMF.fd", "/usr/share/OVMF/OVMF.fd", "/usr/share/edk2/x64/OVMF.fd", "/usr/share/edk2-ovmf/x64/OVMF.fd", "/usr/share/qemu/edk2-x86_64-code.fd")) {
+            for (String f : List.of("/usr/share/ovmf/OVMF.fd", "/usr/share/OVMF/OVMF.fd", "/usr/share/edk2/x64/OVMF.4m.fd", "/usr/share/edk2/x64/OVMF.fd",
+                    "/usr/share/edk2-ovmf/x64/OVMF.fd", "/usr/share/qemu/edk2-x86_64-code.fd")) {
                 if (Files.isRegularFile(Path.of(f))) {
                     fw = Path.of(f);
                     break;
