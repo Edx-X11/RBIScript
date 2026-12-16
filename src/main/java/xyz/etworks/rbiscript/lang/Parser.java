@@ -111,6 +111,27 @@ public final class Parser {
                         return new With(pos(w), value, block());
                     }
                 }
+                case "extern" -> {
+                    if ((peek(1).kind() == Kind.STRING || peek(1).kind() == Kind.RAW_STRING) && peek(2).isWord("fn")) {
+                        Token kw = next();
+                        String lib = next().text();
+                        next(); // fn
+                        String name = ident("the C function's name");
+                        expectOp("(");
+                        List<Param> ps = params(")", null);
+                        for (Param p : ps) {
+                            if (p.type() == null) {
+                                throw err(kw, "extern fn " + name + ": every parameter needs a C type, like (x: f64) or (s: string).",
+                                        "C types: i8-i64, u8-u64, f32, f64, bool, string (char*), pointers (*u8, *mut i32).");
+                            }
+                        }
+                        TypeRef ret = returnType();
+                        return new Extern(pos(kw), lib, name, ps, ret);
+                    }
+                }
+                case "layout" -> {
+                    if (peek(1).kind() == Kind.IDENT && (peek(2).isOp("{") || peek(2).isWord("packed"))) return layoutDecl();
+                }
                 case "platform" -> {
                     if (peek(1).kind() == Kind.IDENT && (peek(2).isOp("{") || peek(2).isOp("("))) {
                         Token kw = next();
@@ -268,7 +289,7 @@ public final class Parser {
             TypeRef t = type();
             Token n = peek();
             if (n.kind() == Kind.IDENT && !NOT_TYPES.contains(n.text())) return t;
-        } catch (SyntaxError ignored) {
+        } catch (SyntaxError | NumberFormatException ignored) {
             // not a type after all
         }
         p = save;
@@ -956,6 +977,62 @@ public final class Parser {
             quotedDepth--;
             noBlock = saveBlock;
         }
+    }
+
+    private Node layoutDecl() {
+        Token kw = next();
+        String name = ident("the layout's name");
+        boolean packed = false;
+        if (peek().isWord("packed")) {
+            next();
+            packed = true;
+        }
+        skipNewlines();
+        Token open = expectOp("{");
+        List<LayoutField> fields = new ArrayList<>();
+        skipMemberSeparators();
+        while (!peek().isOp("}")) {
+            if (peek().kind() == Kind.EOF) throw err(open, "This { is never closed.", null);
+            String f = ident("a field's name");
+            expectOp(":");
+            StringBuilder type = new StringBuilder();
+            if (peek().isOp("*")) {
+                next();
+                type.append('*');
+                if (peek().isWord("mut")) {
+                    next();
+                    type.append("mut ");
+                }
+            }
+            type.append(ident("the field's C type (u8, i32, f64, *u8...)"));
+            int count = 1;
+            if (peek().isOp("[") ) {
+                next();
+                Token n = next();
+                if (n.kind() != Kind.INT) throw err(n, "An array field's length is a whole number: name: u8[16]", null);
+                count = Integer.parseInt(n.text().replace("_", ""));
+                expectOp("]");
+            }
+            List<BitField> bits = new ArrayList<>();
+            if (peek().isOp("{")) {
+                next();
+                skipMemberSeparators();
+                while (!peek().isOp("}")) {
+                    String b = ident("a bit field's name");
+                    expectOp(":");
+                    Token w = next();
+                    if (w.kind() != Kind.INT) throw err(w, "A bit field's width is a number of bits: ready: 1", null);
+                    bits.add(new BitField(b, Integer.parseInt(w.text())));
+                    skipMemberSeparators();
+                }
+                next();
+            }
+            fields.add(new LayoutField(f, type.toString(), count, bits));
+            skipMemberSeparators();
+        }
+        next();
+        if (fields.isEmpty()) throw err(kw, "A layout needs at least one field.", null);
+        return new Layout(pos(kw), name, packed, fields);
     }
 
     /** After the word app: ["name"] uses P1, P2 { ... } */
@@ -2320,12 +2397,25 @@ public final class Parser {
         return v;
     }
 
+    /** 42, 0xb8000, 0b1010, 0o755, 1_000 as a whole number (for literal types). */
+    private long intLiteral(Token k) {
+        String t = k.text().replace("_", "").toLowerCase(java.util.Locale.ROOT);
+        try {
+            if (t.startsWith("0x")) return Long.parseUnsignedLong(t.substring(2), 16);
+            if (t.startsWith("0b")) return Long.parseUnsignedLong(t.substring(2), 2);
+            if (t.startsWith("0o")) return Long.parseUnsignedLong(t.substring(2), 8);
+            return Long.parseLong(t);
+        } catch (NumberFormatException e) {
+            throw err(k, "'" + k.text() + "' is too big for a whole number.", null);
+        }
+    }
+
     private TypeRef typePrimary() {
         Token k = next();
         TypeRef base;
         switch (k.kind()) {
             case STRING, RAW_STRING -> base = new TypeRef.Literal(unescape(k.text()), "\"" + k.text() + "\"");
-            case INT -> base = new TypeRef.Literal(Long.parseLong(k.text()), k.text());
+            case INT -> base = new TypeRef.Literal(intLiteral(k), k.text());
             case SYMBOL -> base = new TypeRef.Literal(xyz.etworks.rbiscript.runtime.Sym.of(k.text()), ":" + k.text());
             case OP -> {
                 if (k.isOp("*")) {

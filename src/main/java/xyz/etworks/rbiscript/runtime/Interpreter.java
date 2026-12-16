@@ -374,6 +374,19 @@ public final class Interpreter {
                 rules.add(this, r, env);
                 return null;
             }
+            case Extern ex -> {
+                List<String> types = new ArrayList<>(), names = new ArrayList<>();
+                for (Param p : ex.params()) {
+                    types.add(p.type().toString());
+                    names.add(p.name());
+                }
+                env.define(ex.name(), Ffi.extern(this, ex.lib(), ex.name(), types, names, ex.ret() == null ? null : ex.ret().toString()), false);
+                return null;
+            }
+            case Layout ly -> {
+                env.define(ly.name(), new RLayout(ly), false);
+                return null;
+            }
             case Platform pf -> {
                 Platforms.declare(this, pf, env);
                 return null;
@@ -829,6 +842,7 @@ public final class Interpreter {
             }
             case Deref d -> {
                 Object p = eval(d.e(), env);
+                if (p instanceof RPointer rp && inUnsafe()) return Ffi.read(rp, rp.type());
                 throw pointerError(p);
             }
             case Pipe p -> {
@@ -858,14 +872,25 @@ public final class Interpreter {
         return java.util.Collections.unmodifiableList(new ArrayList<>(l));
     }
 
+    /** Inside an unsafe { } block (in this function)? */
+    public boolean inUnsafe() {
+        Frame f = frame();
+        return f != null && f.unsafe > 0;
+    }
+
+    public void needUnsafe(String what) {
+        if (!inUnsafe()) {
+            throw RbisException.of("UnsafeError", what + " happens inside unsafe { }.").error
+                    .hint("Raw memory and C code are kept inside unsafe blocks so the rest of the program stays safe.").raise();
+        }
+    }
+
     RbisException pointerError(Object p) {
         if (frame() == null || frame().unsafe == 0) {
-            return RbisException.of("UnsupportedError", "Reading or writing through a pointer needs an unsafe { } block.")
+            return RbisException.of("UnsafeError", "Reading or writing through a pointer needs an unsafe { } block.")
                     .error.hint("Raw memory is kept inside unsafe blocks so the rest of the program stays safe.").raise();
         }
-        return RbisException.of("UnsupportedError", "Raw memory access (" + Values.str(p) + ") needs a native target; "
-                + "the rbis interpreter runs on the JVM and can't touch hardware addresses.").error
-                .hint("rbis check still validates this code. Native targets are on the RBIScript roadmap.").raise();
+        return RbisException.type("Only a pointer can be read or written with *, not " + Values.typeName(p) + " (" + Values.repr(p) + ").");
     }
 
     private Object fallback(Node fb, Env env, RError err) {
@@ -945,7 +970,11 @@ public final class Interpreter {
                 Methods.setIndex(this, eval(ix.obj(), env), key, value);
                 if (key instanceof String || key instanceof Sym) rules.changed(this, "." + Values.str(key));
             }
-            case Deref d -> throw pointerError(eval(d.e(), env));
+            case Deref d -> {
+                Object p = eval(d.e(), env);
+                if (!(p instanceof RPointer rp) || !inUnsafe()) throw pointerError(p);
+                Ffi.write(rp, rp.type(), value);
+            }
             default -> throw RbisException.type("Can't assign to that.");
         }
         return value;

@@ -43,6 +43,7 @@ public final class Main {
               --allow-read[=paths]       ...except reading these folders (all of them without =), and likewise
               --allow-write[=paths]        --allow-write, --allow-run[=programs], --allow-net[=hosts] and
               --allow-env[=names]          --allow-env; any --allow-... also means --sandbox for the rest
+              --allow-native             ...and C functions (extern) and raw memory, which could step around the rest
 
             docs: https://script.etworks.xyz   ·   source: https://github.com/Edx-X11/RBIScript
             """;
@@ -93,7 +94,10 @@ public final class Main {
             else if (rest.isEmpty() && a.equals("--service") && i + 1 < args.size()) service = args.get(++i);
             else if (rest.isEmpty() && a.equals("--log") && i + 1 < args.size()) log = args.get(++i);
             else if (rest.isEmpty() && a.equals("--sandbox")) sandbox = true;
-            else if (rest.isEmpty() && a.matches("--allow-(read|write|run|net|env)(=.*)?")) {
+            else if (rest.isEmpty() && a.equals("--allow-native")) {
+                sandbox = true;
+                allow.put("native", "");
+            } else if (rest.isEmpty() && a.matches("--allow-(read|write|run|net|env)(=.*)?")) {
                 sandbox = true;
                 String kind = a.substring(8, a.contains("=") ? a.indexOf('=') : a.length());
                 allow.put(kind, a.contains("=") ? a.substring(a.indexOf('=') + 1) : "");
@@ -107,6 +111,7 @@ public final class Main {
                     xyz.etworks.rbiscript.runtime.Caps.cliNames(allow.get("run")),
                     xyz.etworks.rbiscript.runtime.Caps.cliNames(allow.get("net")),
                     xyz.etworks.rbiscript.runtime.Caps.cliNames(allow.get("env")),
+                    allow.containsKey("native"),
                     "the command line"));
         }
         PrintStream out = new TerminalStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), outputCharset("stdout.encoding"));

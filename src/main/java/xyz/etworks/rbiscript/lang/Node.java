@@ -136,6 +136,23 @@ public sealed interface Node {
     record App(Pos pos, String name, List<Node> platforms, Block body) implements Node {
     }
 
+    /** {@code extern "c" fn getpid(): i32}: a C function from a library ("c" is the C library). */
+    record Extern(Pos pos, String lib, String name, List<Param> params, TypeRef ret) implements Node {
+    }
+
+    /**
+     * {@code layout Header packed { magic: u32, flags: u8 { ready: 1, mode: 3 }, name: u8[16] }}: how bytes are laid
+     * out in native memory, C-style (aligned unless packed). Bit fields name ranges inside a field, lowest bit first.
+     */
+    record Layout(Pos pos, String name, boolean packed, List<LayoutField> fields) implements Node {
+    }
+
+    record LayoutField(String name, String type, int count, List<BitField> bits) {
+    }
+
+    record BitField(String name, int width) {
+    }
+
     /** A bare word inside a quoted block. */
     record WordLit(Pos pos, String name) implements Node {
     }

@@ -1,0 +1,61 @@
+// Native code: C functions, raw memory inside unsafe, and layouts.
+extern "c" fn strlen(s: string): u64
+extern "c" fn abs(x: i32): i32
+extern "c" fn strchr(s: *u8, c: i32): *u8
+
+try { strlen("x") } catch (UnsafeError e) { print(e.message) }
+unsafe {
+    print(strlen("héllo"), abs(-42), abs(7))
+    let s = mem.cstring("rbi.script")
+    let dot = strchr(s, 46)                       // '.'
+    print(mem.string(dot), dot - s)
+}
+
+let p = mem.alloc(4, of: "i32")
+print(p.to_string().starts_with("*mut i32 @ 0x"))
+unsafe {
+    *p = 7
+    p[1] = -3
+    (p + 2)[0] = 100
+    print(*p, p[1], p[2], p[3], (p + 3) - p)
+    print((p as *u8)[0], mem.bytes(p, 8))
+    try { p[4] = 1 } catch (MemoryError e) { print(e.message.contains("past the end of a 16-byte block")) }
+    try { *(0xb8000 as *mut u16) = 0x0741 } catch (MemoryError e) { print("hardware address:", e.message.contains("0xb8000")) }
+    try { *(p as *i32) = 1 } catch (TypeError e) { print(e.message) }
+}
+try { print(*p) } catch (UnsafeError e) { print(e.message) }
+mem.free(p)
+unsafe { try { print(*p) } catch (MemoryError e) { print("after free:", e.message.contains("doesn't know")) } }
+try { mem.free(p) } catch (MemoryError e) { print("twice:", e.message.contains("mem.alloc")) }
+
+layout Header packed {
+    magic: u32
+    version: u8
+    flags: u8 { ready: 1, error: 1, mode: 3 }
+    name: u8[8]
+}
+layout Point { x: i32, y: f64 }
+print(Header, Header.size, Point.size, Point.offset_of("y"), Point.align)
+let h = Header.new(magic: 0x52424921, version: 2)
+h.ready = 1
+h.mode = 5
+h.name = "rbis"
+print(h.to_table())
+print(h.flags, h.mode, h.error)
+try { h.mode = 9 } catch (ValueError e) { print(e.message) }
+try { h.colour = 1 } catch (NameError e) { print(e.message) }
+let pt = Point.new(x: 3, y: 4.5)
+print(pt.x, pt.y, typeof(pt))
+print(Header.fields().map(f => "{f.name}@{f.offset}"))
+let copy = Point.at(pt.ptr)                     // memory rbis knows: no unsafe needed
+copy.x = 10
+print(pt.x)
+pt.free()
+with caps(read: :all) {
+    try { unsafe { strlen("x") } } catch (CapabilityError e) { print("limited:", e.message.contains("native code")) }
+}
+print(mem.size_of("u16"), mem.size_of(:f64), mem.size_of("*u8"))
+layout Tag { label: char[8], id: u16 }
+let t = Tag.new(label: "RBI", id: 7)
+print(t.label, t.id, t.to_table())
+try { t.label = "much too long" } catch (ValueError e) { print(e.message) }

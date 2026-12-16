@@ -483,6 +483,7 @@ public final class Types {
 
     public static Object cast(Interpreter in, Object v, TypeRef t, Env env, boolean unsafe) {
         if (t instanceof TypeRef.Pointer p) {
+            if (v instanceof RPointer q) return new RPointer(q.address(), p.inner().toString(), p.mutable()); // p as *mut u32
             if (!(v instanceof Long addr)) throw RbisException.type("Only a whole-number address can become a pointer.");
             return new RPointer(addr, p.inner().toString(), p.mutable());
         }

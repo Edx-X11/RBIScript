@@ -69,7 +69,7 @@ public final class Platforms {
             }
             aenv.define(p.name(), p, false);
         }
-        Caps.Set none = new Caps.Set(List.of(), List.of(), List.of(), List.of(), List.of(),
+        Caps.Set none = new Caps.Set(List.of(), List.of(), List.of(), List.of(), List.of(), false,
                 "app \"" + app.name() + "\" (it reaches the world only through " + String.join(", ", names) + ")");
         return Caps.narrow(none, () -> in.exec(app.body(), aenv));
     }

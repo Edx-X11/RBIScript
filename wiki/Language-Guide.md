@@ -448,12 +448,89 @@ import "./helpers.rbis" as h    // another file: its top-level names
 The standard modules are also available without importing; `import` makes it clear what a script uses. See
 [[Standard Library]] and [[RBI Modules]].
 
-## Low-level code
+## Low-level code: C functions, memory and layouts
 
-`unsafe { }`, raw pointers (`0xb8000 as *mut u16`), `*ptr = value` and `asm!("hlt")` are part of the language so
-OS-style code can be written and checked with `rbis check`. The interpreter runs on the JVM and can't touch
-hardware, so running them stops with an `UnsupportedError` that says so. Casts like `300 as u8` (44) and
-`-1 as u16` (65535) work normally.
+RBIScript can call C libraries and work with raw memory, the way Rust and Zig do: the dangerous parts sit inside
+`unsafe { }` blocks so the rest of the program stays safe.
+
+### Calling C
+
+Declare the function with its C types, then call it inside `unsafe`:
+
+```rbis
+extern "c" fn strlen(s: string): u64       // "c" is the C library
+extern "m" fn hypot(x: f64, y: f64): f64   // libm: "m" finds libm.so.6, libm.dylib or m.dll
+extern "c" fn getenv(name: string): string
+
+unsafe {
+    print(strlen("héllo"))                 // 6 (bytes)
+    print(hypot(3.0, 4.0))                 // 5.0
+    print(getenv("HOME"))                  // a C string comes back as a String (nil for NULL)
+}
+```
+
+C types are `i8`-`i64`, `u8`-`u64` (unsigned values come back as positive numbers), `f32`, `f64`, `bool`,
+`string` (a `char*`: a String goes in as UTF-8 with a NUL, and comes back read up to its NUL) and pointers (`*u8`,
+`*mut i32`; `nil` is NULL). A library is `"c"`, a short name (`"m"`, `"sqlite3"`), a file name (`"libm.so.6"`) or a
+full path. Calling one outside `unsafe` is an `UnsafeError`; a missing function or library is a `NativeError`.
+
+### Memory
+
+```rbis
+let p = mem.alloc(4, of: "i32")            // 4 i32s, zeroed: *mut i32
+unsafe {
+    *p = 7                                 // the first
+    p[1] = -3                              // the second
+    (p + 2)[0] = 100                       // pointer arithmetic counts items, not bytes
+    print(*p, p[1], mem.bytes(p, 8))
+}
+mem.free(p)
+```
+
+`mem.alloc(bytes)` or `mem.alloc(n, of: "type")`, `mem.free(ptr)`, `mem.cstring("text")` (a NUL-terminated copy),
+`mem.string(ptr)`, `mem.bytes(ptr, n)`, `mem.size_of("u16")` and `mem.regions()` (what rbis knows). `p as *mut u8`
+looks at the same memory as another type.
+
+rbis only reads and writes memory it knows: blocks from `mem.alloc` and layouts, and memory C code handed over that
+you mark with `mem.view(ptr, bytes)` (inside `unsafe`, because you're vouching for it). Reading past the end of a
+block, after `mem.free`, or at a hardware address such as `0xb8000` is a `MemoryError` that says what went wrong,
+not a crash. A program on an operating system can't reach hardware addresses anyway; that needs code running
+without one (see the roadmap).
+
+### Layouts
+
+A `layout` says how bytes sit in memory, like a C struct: fields are aligned to their size unless the layout is
+`packed`, and bit fields name ranges inside a field (lowest bit first):
+
+```rbis
+layout Header packed {
+    magic: u32
+    version: u8
+    flags: u8 { ready: 1, error: 1, mode: 3 }
+    name: char[16]                         // char[n] reads and writes as a string
+}
+
+let h = Header.new(magic: 0x52424921, version: 2)
+h.ready = 1
+h.mode = 5                                 // 9 would be a ValueError: mode is 3 bits
+h.name = "rbis"
+print(h.to_table(), Header.size, Header.offset_of("name"))
+```
+
+`Name.new(field: value, ...)` allocates one, `Name.at(ptr)` reads memory that's already there (inside `unsafe` when
+it came from C), and `.ptr` is its address to pass to C. `Name.fields()` lists each field's type, offset and size,
+and `.free()` gives the memory back. `examples/native.rbis` fills a `struct utsname` with `uname()`.
+
+### Limits
+
+Native code can step around every other limit, so `rbis --sandbox`, `with caps(...)` and apps refuse `extern`
+calls, `mem.alloc` and the rest unless native code is allowed: `--allow-native` or `caps(native: true)`.
+
+### Still out of reach
+
+`asm!` and eBPF `@kernel_hook`s parse, and `rbis check` accepts them, but they need RBIScript compiled to machine
+code, so running them stops with an `UnsupportedError`. Casts like `300 as u8` (44) and `-1 as u16` (65535) work
+everywhere.
 
 ## A program's entry point
 

@@ -1,0 +1,24 @@
+strlen() is C code, so it's called inside unsafe { }.
+6 42 7
+.script 3
+true
+7 -3 100 0 3
+7 [7, 0, 0, 0, 253, 255, 255, 255]
+true
+hardware address: true
+This pointer is read-only (*i32); write through a *mut i32.
+Reading or writing through a pointer needs an unsafe { } block.
+after free: true
+twice: true
+<layout Header, 14 bytes> 14 16 8 8
+{magic: 1380075809, version: 2, ready: 1, error: 0, mode: 5, name: [114, 98, 105, 115, 0, 0, 0, 0]}
+21 5 0
+Header.mode is 3 bits, so it holds 0 to 7, not 9.
+layout Header has no field colour.
+3 4.5 Point
+["magic@0", "version@4", "flags@5", "name@6"]
+10
+limited: true
+2 8 8
+RBI 7 {label: "RBI", id: 7}
+"much too long" is 13 bytes; the field holds 7.

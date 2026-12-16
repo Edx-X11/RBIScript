@@ -130,7 +130,7 @@ public final class Environments {
             List<String> allowed = new ArrayList<>();
             for (Need n : s.needs()) allowed.add(n.program());
             allowed.addAll(s.alsoRun());
-            Caps.Set limit = new Caps.Set(null, null, List.copyOf(allowed), null, null, "with env(pure: true)");
+            Caps.Set limit = new Caps.Set(null, null, List.copyOf(allowed), null, null, true, "with env(pure: true)");
             return Caps.narrow(limit, body);
         } finally {
             for (var e : before.entrySet()) {

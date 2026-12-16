@@ -1,0 +1,29 @@
+#!/usr/bin/env rbis
+// Native code: call C functions from the C library and lay out C structs in memory (Linux).
+//   rbis native.rbis
+import rbi.rose
+
+// struct utsname from <sys/utsname.h> on Linux: six 65-byte strings
+layout Utsname {
+    sysname: char[65]
+    nodename: char[65]
+    release: char[65]
+    version: char[65]
+    machine: char[65]
+    domainname: char[65]
+}
+
+extern "c" fn uname(buf: *mut u8): i32
+extern "c" fn getpid(): i32
+extern "c" fn sysconf(name: i32): i64
+
+let u = Utsname.new()
+unsafe {
+    if uname(u.ptr) != 0 { throw OSError("uname() failed") }
+    print(rose.pink("kernel  ") + u.sysname + " " + u.release + " (" + u.machine + ")")
+    print(rose.pink("host    ") + u.nodename)
+    print(rose.pink("pid     ") + "{getpid()}")
+    print(rose.pink("cpus    ") + "{sysconf(84)}")             // _SC_NPROCESSORS_ONLN on Linux
+}
+u.free()
+print(rose.dim("Utsname is {Utsname.size} bytes; release starts at byte {Utsname.offset_of("release")}"))
