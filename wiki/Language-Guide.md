@@ -1,0 +1,308 @@
+# Language guide
+
+RBIScript takes Python's ease, C#'s and Java's structure, and good ideas from Rust, TypeScript, Ruby, Lua, Go,
+Swift and Udon. Everything on this page runs in `rbis` today.
+
+## Comments and lines
+
+```rbis
+// a line comment
+/* a block comment /* that can nest */ */
+let a = 1; let b = 2      // ';' puts two statements on one line
+let total = a +
+    b                     // a line ending in an operator carries on
+let names = users
+    .where(u => u.active) // so does a line starting with '.'
+    .select(u => u.name)
+```
+
+## Values
+
+| Kind | Examples |
+| --- | --- |
+| Int (64-bit, overflow is an error) | `42`, `1_000_000`, `0xff`, `0b1010` |
+| Float | `3.14`, `2.5e3` |
+| Dec (exact decimal) | `12.50d`, `0.1d + 0.2d == 0.3d` |
+| String | `"hi {name}"`, `$"also {name}"`, `'raw {not interpolated}'`, `"""several lines"""` |
+| Bool, null | `true`, `false`, `null` |
+| Symbol | `:pending`, `:active` |
+| Path | `p"~/.config/rbiscript"` |
+| List | `[1, 2, 3]` |
+| Tuple | `(1, "two")` |
+| Table | `{hp: 100, "name": "x"}`, `{"Hero", "Companion", hp: 100}` |
+| Range | `1..10` (includes 10), `0..<10` (stops at 9) |
+| Units | `72<bpm>`, `5.sec`, `250.ms`, `10.frames` |
+
+Strings take `{expr}` anywhere, even with strings inside: `"{user ?? "Guest"}"`. A brace that doesn't close, or
+JSON-looking text like `"{\"a\": 1}"`, stays as it is; `\{` always means a literal brace.
+
+## Variables and types
+
+Types are optional. Where you write one it's checked whenever a value arrives.
+
+```rbis
+let id = 101                 // can't change
+var score: Int = 0           // can change, must stay an Int
+int lives = 3                // C#/Java style: also a var
+list<string> tags = ["os"]   // generic types work in both styles
+const MAX = 500
+
+let [first, second] = [1, 2]       // unpacking
+let (lo, hi) = (3, 9)
+```
+
+Changing a `let` is an error, and so is giving a typed variable the wrong kind of value:
+
+```text
+── TypeError in demo.rbis:7 ────────────────────────────────────
+Can't change 'locked': it's a let.
+
+  7 │ locked = 30
+    │ ^^^^^^
+
+hint: Declare it with var locked: Int (or Int locked) if it needs to change.
+```
+
+**Types you can write:** `Int`, `Float`, `Dec`, `String`, `Bool`, `Symbol`, `Path`, `Fn`, `Any`, `list<T>`,
+`map<K, V>`, `(A, B)`, `T?` (may be null), `A | B` (either), `"light" | "dark"` (exact values),
+`T!E` (a result that may fail with E), `Int<bpm>` (a unit), `Int in 25..240` (a range), the sized
+`u8 u16 u32 u64 i8 i16 i32 i64`, and your own classes, structs, enums, interfaces and `type` aliases. A type name
+RBIScript doesn't know (`GameObject`, say) is accepted as is, so sketches for other engines still run.
+
+```rbis
+type ID = Int | String
+type Theme = "light" | "dark" | "system"
+type HumanBPM = Int in 25..240
+
+var pulse: HumanBPM = 72
+pulse = 900               // RangeError: 'pulse' must be in 25..240 (HumanBPM), but got 900.
+```
+
+## Functions
+
+```rbis
+fn greet(String user, bool excited = false) -> String {
+    return excited ? "HELLO, {user.upper()}!" : "Hello, {user}."
+}
+fn add(a: Int, b: Int) => a + b          // one expression
+fn mixed(string label, value: Int = 1) => "{label}: {value}"   // both styles at once
+
+greet("rbi", excited: true)              // named arguments
+fn total(...nums) => nums.sum()          // the rest of the arguments, as a list
+```
+
+Return types go after `:` or `->`. A function whose last statement is an expression returns it.
+
+**Lambdas:** `x => x * 2`, `(a, b) => a + b`, `fn(x: Int) { ... }`, Ruby-style blocks `{ |item| ... }`, and
+`_` placeholders: `users.where(_.active)` is `users.where(u => u.active)`.
+
+```rbis
+5.times { |i| print("Attempt #{i}") }
+users.each { |user| user.notify("Welcome!") }
+[1, 2, 3].map(_ * 10)                    // [10, 20, 30]
+```
+
+## Pipelines
+
+`x |> f(a)` calls `f(x, a)`. If there's no function called `f`, it calls the method instead: `x.f(a)`.
+
+```rbis
+let avg_resting_bpm = raw_heart_samples
+    |> filter(_ < 100)
+    |> drop_outliers(2)     // your own function
+    |> avg()
+    |> round()
+```
+
+## Control flow
+
+```rbis
+if cpu > 80 { warn() } else if cpu > 50 { note() } else { relax() }
+retry() unless connected                 // postfix if / unless
+return early() if user == null
+
+for item in items { ... }
+for i, item in items { ... }             // with the position
+for key, value in table { ... }
+for i in 0..<10 { continue if i % 2 == 0 }
+while running { ... }
+loop { break if done() }
+
+let label = cond ? "yes" : "no"
+let size = match n {
+    0 => "none",
+    1..9 => "a few",
+    x if x < 100 => "lots ({x})",
+    _ => "loads"
+}
+```
+
+Comprehensions: `[x * x for x in nums if x % 2 == 0]`, `[k for k, v in pairs]`.
+
+## Collections
+
+Lists have the methods you'd expect, plus C# LINQ names:
+
+```rbis
+let top = users
+    .where(u => u.is_active)
+    .order_by(u => u.score)          // order_by_desc, sort_by(f, :desc)
+    .select(u => u.name)
+```
+
+`map select filter where reject reduce each each_with_index sort sorted sort_by order_by order_by_desc reverse
+reversed join sum min max avg any all none first last find find_index take skip take_while distinct group_by
+partition chunk flatten zip slice push pop insert remove contains index_of count len copy shuffled random`.
+
+Tables are Lua-style: one value can be a list and a map at once, and a function stored in a table gets the table as
+`self` when its first parameter is called `self`:
+
+```rbis
+var player = {
+    "Hero", "Companion",        // player[0], player[1]
+    hp: 100,
+    heal: fn(self, amount: Int) { self.hp += amount }
+}
+player.heal(25)
+```
+
+Tables have `keys values items get has set remove merge each map_values filter to_json`.
+
+## Structs, classes and interfaces
+
+```rbis
+struct Player {
+    name: String,
+    hp: Int = 100
+}
+impl Player {
+    fn take_damage(mut self, amount: Int) { self.hp -= amount }    // has self: a method
+    fn hero(name: String) => Player { name: name, hp: 150 }       // no self: Player.hero(...)
+}
+let p = Player { name: "Rbi" }        // or Player("Rbi") or Player(name: "Rbi")
+
+interface Authenticatable {
+    fn login(password: String) -> Bool
+}
+
+class User implements Authenticatable {
+    pub name: String { get; set; }    // C#-style property
+    pub id: Int { get; }              // read-only outside init
+    priv password_hash: String        // only User's own methods can see it
+
+    init(name: String, password: String) {
+        self.name = name
+        self.id = 7
+        self.password_hash = hash(password)
+    }
+
+    fn login(password: String) -> Bool => hash(password) == password_hash
+}
+let u = new User("maddie", "baa")     // `new` is optional
+```
+
+Inside methods, fields can be used by name (`hp -= 1`) or through `self`/`this`. Classes extend one class
+(`class Sheep : Animal`) and call `super.init(...)` and `super.method()`. A class that names an interface must
+have its methods, or declaring it fails. Interfaces also match by shape, TypeScript-style: any object or table
+with a `message` field passes as `Loggable { message: String }`. Structs compare by value; classes by identity.
+
+## Enums and match
+
+```rbis
+enum NetworkState {
+    Connected(ip: String),
+    Disconnected,
+    Error(code: Int, msg: String)
+}
+
+match state {
+    Connected(ip)    => print("Online at {ip}"),
+    Disconnected     => print("Reconnecting..."),
+    Error(404, _)    => print("Not found"),
+    Error(code, msg) => print("Error {code}: {msg}")
+}
+```
+
+Variants are reached as `NetworkState.Connected("10.0.0.2")`, or by bare name when that name is free. Values
+carry their fields (`state.code`), `.variant` and `.ordinal`. `for c in Colour { }` loops over simple variants.
+
+Patterns: `_`, literals, ranges (`1..9`, `"a".."m"`), `:symbols`, `A | B`, `Variant(p, q)`, `[a, b, ..rest]`,
+`Int n` (a type test that binds) and guards (`x if x > 3`).
+
+## Null safety
+
+```rbis
+var nickname: String? = null
+nickname ?? "Guest"          // a default
+nickname?.upper()            // null instead of an error
+items?[0]
+```
+
+## Concurrency
+
+```rbis
+let a = spawn http.get("https://example.com")       // runs in the background
+let b = spawn http.get("https://example.org")
+let [r1, r2] = await [a, b]
+
+let ch = chan<Int>(buffer: 10)                       // Go-style channel
+spawn { for i in 1..5 { ch <- i }; ch.close() }
+for v in ch { print(v) }
+
+let talk = coroutine {                               // Lua-style coroutine
+    yield("Hello, traveler!")
+    yield("What brings you here?")
+    return "Safe travels."
+}
+talk.resume()                                        // "Hello, traveler!"
+
+after 5.sec => print("later")                        // Udon-style delay (returns a timer: .cancel())
+loop { check(); after 1.sec => continue }            // pause a loop
+sleep(250.ms)
+```
+
+Tasks, timers and coroutines take turns on one lock (like Python), so lists and objects are never half-changed.
+Anything that waits (a command, a download, `sleep`, a channel, `await`) lets the others run meanwhile. A program
+waits for its `after` timers before it ends.
+
+## Units of measure
+
+```rbis
+let bpm = 72<bpm>
+var steps = 4_250<steps>
+steps += 1_000<steps>
+bpm + steps            // TypeError: Can't add <steps> to <bpm>.
+5.sec + 500.ms         // 5.5 sec: time units convert
+(90.sec).min           // 1.5 min
+var heart: Int<bpm> = 60    // a plain number takes the unit
+```
+
+Time units: `ms sec min hr day frames` (60 frames a second).
+
+## Exact decimals
+
+`12.50d + 0.25d` is exactly `12.75`, for money and doses where floats round. `dec(x)` converts, `type_of` says `Dec`.
+
+## Imports
+
+```rbis
+import sys.pkg                  // a standard module
+import rbi.rose
+import sys.shell as sh
+import "./helpers.rbis" as h    // another file: its top-level names
+```
+
+The standard modules are also available without importing; `import` makes it clear what a script uses. See
+[[Standard Library]] and [[RBI Modules]].
+
+## Low-level code
+
+`unsafe { }`, raw pointers (`0xb8000 as *mut u16`), `*ptr = value` and `asm!("hlt")` are part of the language so
+OS-style code can be written and checked with `rbis check`. The interpreter runs on the JVM and can't touch
+hardware, so running them stops with an `UnsupportedError` that says so. Casts like `300 as u8` (44) and
+`-1 as u16` (65535) work normally.
+
+## A program's entry point
+
+Top-level code runs from top to bottom. If the file also defines `fn main(args)`, it's called afterwards with
+`sys.args`, C#/Java style.

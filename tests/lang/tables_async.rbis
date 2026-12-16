@@ -1,0 +1,75 @@
+// Lua-style tables: list part + keyed part + methods with self
+var player = {
+    "Hero",
+    "Companion",
+    hp: 100,
+    inventory: ["Sword", "Shield"],
+    heal: fn(self, amount: Int) {
+        self.hp += amount
+    }
+}
+player.heal(25)
+print(player[0], player[1], player.hp, player["inventory"].len())
+player.level = 3
+print(player.keys())
+for k, v in {a: 1, b: 2} { print(k, v) }
+
+// coroutines
+let dialogue = coroutine {
+    yield("Hello, traveler!")
+    yield("What brings you here?")
+    return "Safe travels."
+}
+print(dialogue.resume())
+print(dialogue.resume())
+print(dialogue.resume())
+print(dialogue.done)
+
+let counter = coroutine {
+    var n = 0
+    loop {
+        n += 1
+        yield(n)
+        break if n == 3
+    }
+}
+for v in counter { print("tick", v) }
+
+// spawn / await
+fn slow_double(int x) {
+    sleep(20.ms)
+    return x * 2
+}
+let t1 = spawn slow_double(4)
+let t2 = spawn slow_double(5)
+let [r1, r2] = await [t1, t2]
+print(r1, r2)
+
+// channels (Go)
+let ch = chan<Int>(buffer: 4)
+spawn {
+    for i in 1..5 { ch <- i * 10 }
+    ch.close()
+}
+var got = []
+for v in ch { got.push(v) }
+print(got)
+
+// after (Udon-style delays)
+var log = []
+after 120.ms => log.push("second")
+after 10.ms => log.push("first")
+sleep(400.ms)
+print(log)
+let cancelled = after 500.ms => print("never")
+cancelled.cancel()
+
+// units of measure
+let bpm = 72<bpm>
+var steps = 4_250<steps>
+steps += 1_000<steps>
+print(bpm, steps, 5.sec + 500.ms, (90.sec).min, 2.min > 100.sec)
+try { print(bpm + steps) } catch (TypeError e) { print("units:", e.message) }
+var heart: Int<bpm> = 60
+heart += 5
+print(heart)

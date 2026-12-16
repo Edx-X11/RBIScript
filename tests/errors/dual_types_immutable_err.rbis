@@ -1,0 +1,7 @@
+int mutable_a = 1
+var mutable_b: Int = 2
+let locked_c: Int = 3
+
+mutable_a = 10
+mutable_b = 20
+locked_c = 30

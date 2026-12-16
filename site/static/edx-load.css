@@ -1,0 +1,30 @@
+/* E_DX load screen: the blood moon, the site's name and a filling bar, then a fade. No script needed to clear it,
+   so it can never hold up the page. edx-load.js skips it after the first page of a visit. */
+.edx-load { position: fixed; inset: 0; z-index: 9999; display: grid; place-content: center; justify-items: center; gap: 16px;
+  background: radial-gradient(60% 50% at 50% 42%, #2a1420 0%, #160c12 70%); color: #f1dfe3; text-align: center;
+  animation: edx-load-out .45s cubic-bezier(.4, 0, .2, 1) 1.05s forwards; pointer-events: none; }
+.edx-load img { width: 112px; height: 112px; border-radius: 50%; box-shadow: 0 0 0 1px #331a26, 0 0 48px 6px rgba(196, 107, 120, .35);
+  animation: edx-load-rise .7s cubic-bezier(.2, .7, .2, 1) both; }
+.edx-load p { margin: 4px 0 0; font: 600 1.7rem/1.1 Gelasio, Georgia, "Times New Roman", serif; letter-spacing: .01em; animation: edx-load-fade .6s .15s both; }
+.edx-load p span { display: block; margin-top: 8px; font: 400 .8rem/1 "Anonymous Pro", Consolas, monospace; color: #e7a3ad; letter-spacing: .08em; }
+.edx-load b { display: block; width: 168px; height: 2px; border-radius: 2px; background: #331a26; overflow: hidden; animation: edx-load-fade .4s .25s both; }
+.edx-load b i { display: block; height: 100%; background: linear-gradient(90deg, #c46b78, #e7a3ad); transform-origin: left;
+  animation: edx-load-bar .95s cubic-bezier(.4, 0, .2, 1) both; }
+.edx-seen .edx-load { display: none; }
+@keyframes edx-load-out { to { opacity: 0; visibility: hidden; } }
+@keyframes edx-load-rise { from { opacity: 0; transform: translateY(10px) scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes edx-load-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes edx-load-bar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+/* Rose Dawn, for sites with a light mode: add class "follow-scheme" to the load screen */
+[data-theme="light"] .edx-load.follow-scheme { background: radial-gradient(60% 50% at 50% 42%, #ffffff 0%, #f5e9ec 70%); color: #2a1a22; }
+[data-theme="light"] .edx-load.follow-scheme img { box-shadow: 0 0 0 1px #e3cdd3, 0 0 48px 6px rgba(196, 107, 120, .25); }
+[data-theme="light"] .edx-load.follow-scheme p span { color: #a8505f; }
+[data-theme="light"] .edx-load.follow-scheme b { background: #e3cdd3; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .edx-load.follow-scheme { background: radial-gradient(60% 50% at 50% 42%, #ffffff 0%, #f5e9ec 70%); color: #2a1a22; }
+  :root:not([data-theme="dark"]) .edx-load.follow-scheme img { box-shadow: 0 0 0 1px #e3cdd3, 0 0 48px 6px rgba(196, 107, 120, .25); }
+  :root:not([data-theme="dark"]) .edx-load.follow-scheme p span { color: #a8505f; }
+  :root:not([data-theme="dark"]) .edx-load.follow-scheme b { background: #e3cdd3; }
+}
+@media (prefers-reduced-motion: reduce) { .edx-load { display: none; } }
+@media print { .edx-load { display: none; } }

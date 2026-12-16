@@ -1,0 +1,6 @@
+#!/usr/bin/env rbis
+// The smallest RBIScript program, plus a little colour.
+import rbi.rose
+
+let name = sys.args.first() ?? "world"
+print(rose.pink($"Hello, {name}!"), rose.dim("(from RBIScript {sys.version})"))

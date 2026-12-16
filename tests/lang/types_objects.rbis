@@ -1,0 +1,89 @@
+// structs + impl (Rust)
+struct Player {
+    name: String,
+    hp: Int = 100
+}
+
+impl Player {
+    fn take_damage(mut self, amount: Int) {
+        self.hp -= amount
+    }
+    fn new_hero(name: String) => Player { name: name, hp: 150 }
+}
+
+let p1 = Player { name: "Rbi" }
+p1.take_damage(25)
+print(p1, p1.hp)
+print(Player.new_hero("Baa").hp)
+print(Player { name: "A" } == Player { name: "A" })
+
+// interfaces, properties, priv (Java + C#)
+interface Authenticatable {
+    fn login(password: String) -> Bool
+}
+
+class User implements Authenticatable {
+    pub name: String { get; set; }
+    pub id: Int { get; }
+    priv password_hash: String
+
+    init(name: String, password: String) {
+        self.name = name
+        self.id = 7
+        self.password_hash = hash(password)
+    }
+
+    fn login(password: String) -> Bool {
+        return hash(password) == self.password_hash
+    }
+}
+
+let u = User("maddie", "baa")
+print(u.login("baa"), u.login("nope"))
+u.name = "Matta"
+print(u.name, u is Authenticatable, u is User)
+try { u.id = 9 } catch (TypeError e) { print("caught:", e.message) }
+try { print(u.password_hash) } catch (e) { print("caught:", e.message) }
+
+// inheritance + super
+class Animal {
+    var sound = "..."
+    init(String name) { self.name = name }
+    var name = ""
+    fn speak() => "{name} says {sound}"
+}
+class Sheep : Animal {
+    init(String name) {
+        super.init(name)
+        sound = "baa"
+    }
+    fn speak() => super.speak() + "!"
+}
+print(Sheep("RedBaa").speak())
+
+// TypeScript-style unions, literal types, structural interfaces
+type ID = Int | String
+var user_id: ID = "usr_99"
+user_id = 42
+print(user_id)
+type Theme = "light" | "dark" | "system"
+var theme: Theme = "dark"
+try { theme = "neon" } catch (TypeError e) { print("bad theme") }
+
+interface Loggable { message: String }
+fn log(Loggable item) { print("[log] " + item.message) }
+log({ message: "System online", code: 200 })
+
+// null safety
+var nickname: String? = null
+print(nickname ?? "Guest", nickname?.upper())
+nickname = "baa"
+print(nickname?.upper())
+
+// tuples and unpacking
+let (a, b) = (1, "two")
+let [x, y, _] = [10, 20, 30]
+print(a, b, x + y)
+fn minmax(list<Int> xs) => (xs.min(), xs.max())
+let (lo, hi) = minmax([5, 3, 9])
+print(lo, hi)

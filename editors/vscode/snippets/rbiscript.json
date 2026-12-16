@@ -1,0 +1,132 @@
+{
+  "Function": {
+    "prefix": "fn",
+    "body": [
+      "fn ${1:name}(${2:params}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A function"
+  },
+  "Expression function": {
+    "prefix": "fne",
+    "body": [
+      "fn ${1:name}(${2:params}) => ${0:expr}"
+    ],
+    "description": "A one-expression function"
+  },
+  "Struct": {
+    "prefix": "struct",
+    "body": [
+      "struct ${1:Name} {",
+      "\t${2:field}: ${3:Type}",
+      "}"
+    ]
+  },
+  "Class": {
+    "prefix": "class",
+    "body": [
+      "class ${1:Name} {",
+      "\tinit(${2}) {",
+      "\t\t$0",
+      "\t}",
+      "}"
+    ]
+  },
+  "Enum": {
+    "prefix": "enum",
+    "body": [
+      "enum ${1:Name} {",
+      "\t${2:One},",
+      "\t${3:Two}(${4:value}: ${5:Int})",
+      "}"
+    ]
+  },
+  "Match": {
+    "prefix": "match",
+    "body": [
+      "match ${1:value} {",
+      "\t${2:pattern} => ${3:result},",
+      "\t_ => ${0:other}",
+      "}"
+    ]
+  },
+  "For": {
+    "prefix": "for",
+    "body": [
+      "for ${1:item} in ${2:items} {",
+      "\t$0",
+      "}"
+    ]
+  },
+  "Try": {
+    "prefix": "try",
+    "body": [
+      "try {",
+      "\t$1",
+      "} catch (${2:Error} e) {",
+      "\t$0",
+      "}"
+    ]
+  },
+  "Shell": {
+    "prefix": "$",
+    "body": [
+      "$ ${0:command}"
+    ],
+    "description": "Run a command (stops the script if it fails)"
+  },
+  "Install packages": {
+    "prefix": "pkg",
+    "body": [
+      "pkg.install([${1:\"package\"}]${2:, aur: true}) or {",
+      "\tprint(rose.red(\"couldn't install: {error.message}\"))",
+      "}"
+    ]
+  },
+  "Behavior": {
+    "prefix": "behavior",
+    "body": [
+      "behavior ${1:Name} {",
+      "\t@synced",
+      "\tvar ${2:state}: Bool = false",
+      "",
+      "\ton interact(player: Player) {",
+      "\t\t$0",
+      "\t}",
+      "}"
+    ]
+  },
+  "View": {
+    "prefix": "view",
+    "body": [
+      "view ${1:Name} {",
+      "\t@state var ${2:count}: Int = 0",
+      "",
+      "\tbody {",
+      "\t\tVStack {",
+      "\t\t\tText(\"${3:Hello}\")",
+      "\t\t\tButton(\"${4:Tap}\") { $2 += 1 }",
+      "\t\t}",
+      "\t}",
+      "}"
+    ]
+  },
+  "Test": {
+    "prefix": "test",
+    "body": [
+      "test \"${1:what it checks}\" {",
+      "\tassert_eq(${2:actual}, ${0:expected})",
+      "}"
+    ]
+  },
+  "Script header": {
+    "prefix": "#!",
+    "body": [
+      "#!/usr/bin/env rbis",
+      "import rbi.rose",
+      "",
+      "$0"
+    ]
+  }
+}

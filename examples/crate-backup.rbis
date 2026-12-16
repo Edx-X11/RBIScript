@@ -1,0 +1,22 @@
+#!/usr/bin/env rbis
+// Pack a folder into a verified .rbicrate, check it, and keep the newest five.
+//   rbis crate-backup.rbis ~/Projects/my-world
+import rbi.crate
+
+let src = path(sys.args.first() ?? ".")
+let backups = p"~/Backups/rbi"
+backups.mkdir()
+
+let stamp = time.format("yyyy-MM-dd-HHmm")
+let out = crate.pack(src, backups / "{src.name}-{stamp}.rbicrate",
+                     name: "{src.name} backup", kind: "project-archive", tags: ["backup"])
+let report = crate.verify(out)
+print(report.ok ? rose.green("✓ {out.name}: {report.files.len()} files verified")
+                : rose.red("✗ {out.name}: {report.problems}"))
+
+// keep the newest five
+let old = backups.glob("{src.name}-*.rbicrate").sorted().reversed().skip(5)
+for f in old {
+    f.delete()
+    print(rose.dim("removed {f.name}"))
+}

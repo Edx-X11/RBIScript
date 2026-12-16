@@ -1,0 +1,6 @@
+fn check_both() {
+    int a = 42
+    let b: Int = "not a number"
+}
+
+check_both()

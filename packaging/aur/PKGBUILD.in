@@ -1,0 +1,32 @@
+# Maintainer: Maddie/Matta (E_DX) <matt@etworks.xyz>
+# Made by the RBIScript release workflow for each release; @VERSION@ and the sums are filled in there.
+pkgname=rbiscript-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="RBIScript: the RBIndustries scripting language (rbis)"
+arch=('any')
+url="https://script.etworks.xyz/"
+license=('MIT')
+depends=('java-runtime>=21')
+optdepends=('pciutils: GPU detection (hw.gpu)'
+            'usbutils: VR headset detection (hw.vr)'
+            'yay: AUR installs from scripts'
+            'paru: AUR installs from scripts')
+provides=('rbiscript' 'rbis')
+conflicts=('rbiscript')
+source=("rbis-${pkgver}.jar::https://github.com/Edx-X11/RBIScript/releases/download/v${pkgver}/rbis.jar"
+        "LICENSE-${pkgver}::https://raw.githubusercontent.com/Edx-X11/RBIScript/v${pkgver}/LICENSE")
+sha256sums=('@JAR_SHA256@'
+            'SKIP')
+noextract=("rbis-${pkgver}.jar")
+
+package() {
+  install -Dm644 "rbis-${pkgver}.jar" "$pkgdir/usr/share/java/rbiscript/rbis.jar"
+  install -Dm644 "LICENSE-${pkgver}" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -dm755 "$pkgdir/usr/bin"
+  cat > "$pkgdir/usr/bin/rbis" <<'LAUNCHER'
+#!/bin/sh
+exec java -Xss64m $RBIS_JAVA_OPTS -jar /usr/share/java/rbiscript/rbis.jar "$@"
+LAUNCHER
+  chmod 755 "$pkgdir/usr/bin/rbis"
+}

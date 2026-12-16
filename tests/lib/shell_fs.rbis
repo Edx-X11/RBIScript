@@ -1,0 +1,53 @@
+// shell: backticks capture, $ runs live and stops on failure
+var res = `echo hello && echo oops 1>&2`
+print(res.out, "|", res.err, "|", res.code, res.ok)
+var who = "Baa Baa"
+var flags = ["-n", "x y"]
+print(`printf '%s,' {flags} {who}`.out)
+$ echo "live from {who}"
+try {
+    $ exit 3
+} catch (ShellError e) {
+    print("code", e.code)
+}
+`false` or { print("false failed, as it should") }
+print(sh.has("sh"), sh.which("definitely-not-a-command-rbis") == null)
+print(sh.run("echo captured", capture: true).out)
+
+// env vars
+env.set("RBIS_DEMO", "rose")
+print($RBIS_DEMO, $NOT_SET_RBIS ?? "unset")
+print(`echo $RBIS_DEMO`.out)
+
+// paths and files
+let dir = fs.temp(dir: true)
+let cfg = dir / "config" / "rbis.json"
+print(cfg.name, cfg.ext, cfg.parent.name)
+json.write(cfg, { theme: "rose", volume: 7, tags: ["a", "b"] })
+let back = json.read(cfg)
+print(back.theme, back.volume + 1, back.tags)
+(dir / "notes.txt").write("one\ntwo\nthree\n")
+print((dir / "notes.txt").read_lines().len(), fs.exists(dir / "notes.txt"))
+using (f = fs.open(dir / "log.txt", "w")) {
+    f.write_line("first")
+    f.write_line("second")
+}
+print(fs.read(dir / "log.txt").lines())
+print(fs.glob("**.txt", dir).map(p => p.name).sorted())
+fs.delete(dir, recursive: true)
+print(dir.exists())
+
+// strings
+let s = "  RBIndustries: anything and everything  "
+print(s.trim().lower(), s.trim().split(": "), s.contains("thing"))
+print("baa".repeat(3), "rose".pad_left(6, "*"), "x".center(5) + "|")
+print("e_dx rose theme".title(), "ab,cd".split(","), "café".len())
+print("%-6s|%5.1f" % ["cpu", 42.25], '{n} items'.format(n: 3))
+print("v2.1.7".find_all("\\d+"), "hello"[1:3], "hello"[-1])
+let text = """
+    line one
+      indented
+    line three
+    """
+print(text)
+print('raw {not interpolated} \n stays')

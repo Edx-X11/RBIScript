@@ -1,0 +1,13 @@
+Online at 10.0.0.2
+Reconnecting...
+Not found
+Error 500: boom
+418 teapot Error
+Error(code: 418, msg: "teapot")
+lots (42)
+running
+first 1, rest [2, 3]
+Colour.Rose
+Colour.Gold
+Colour.Sky
+1 3

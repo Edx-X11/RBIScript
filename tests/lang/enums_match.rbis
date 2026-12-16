@@ -1,0 +1,47 @@
+enum NetworkState {
+    Connected(ip: String),
+    Disconnected,
+    Error(code: Int, msg: String)
+}
+
+fn handle_state(state: NetworkState) {
+    match state {
+        Connected(ip)     => print("Online at {ip}"),
+        Disconnected      => print("Reconnecting..."),
+        Error(404, _)     => print("Not found"),
+        Error(code, msg)  => print("Error {code}: {msg}")
+    }
+}
+
+handle_state(NetworkState.Connected("10.0.0.2"))
+handle_state(Disconnected)
+handle_state(NetworkState.Error(404, "gone"))
+handle_state(Error(500, "boom"))
+
+let s = NetworkState.Error(code: 418, msg: "teapot")
+print(s.code, s.msg, s.variant)
+print(s)
+
+let size = match 42 {
+    0 => "none",
+    1..9 => "a few",
+    n if n < 100 => "lots ({n})",
+    _ => "loads"
+}
+print(size)
+
+let word = match :active {
+    :pending | :queued => "waiting",
+    :active => "running",
+    _ => "?"
+}
+print(word)
+
+match [1, 2, 3] {
+    [a, b] => print("two"),
+    [first, ..rest] => print("first {first}, rest {rest}")
+}
+
+enum Colour { Rose, Gold, Sky }
+for c in Colour { print(c) }
+print(Colour.Gold.ordinal, Colour.values().len())

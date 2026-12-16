@@ -1,0 +1,165 @@
+(* ==========================================================================
+   RBIScript grammar (v0.1)
+   Started from E_DX's draft grammar; this is what the rbis parser reads today.
+   Newlines end statements, except inside ( ) and [ ], after an operator or
+   comma, and before a line that starts with "." "?." or "|>".
+   ========================================================================== *)
+
+(* 1. PROGRAM & MODULES *)
+Program         = [ Shebang ] { Statement | Separator } EOF ;
+Shebang         = "#!" { ? any character but newline ? } Newline ;
+Separator       = Newline | ";" ;
+
+ImportStmt      = "import" ( ModulePath | STRING_LIT ) [ "as" IDENT ] ;
+ModulePath      = IDENT { "." IDENT } ;
+
+(* 2. STATEMENTS *)
+Statement       = ImportStmt | VarDecl | FnDecl | ClassDecl | StructDecl | EnumDecl
+                | InterfaceDecl | ImplDecl | TypeAlias | BehaviorDecl | ViewDecl
+                | TestDecl | IfStmt | ForStmt | WhileStmt | LoopStmt | TryStmt
+                | ReturnStmt | BreakStmt | ContinueStmt | ThrowStmt | DeferStmt
+                | UnsafeBlock | UsingStmt | ExpectStmt | ShellStmt | ExprStmt ;
+
+(* Variables: let can't change, var and C#-style "Type name" can. *)
+VarDecl         = { Decorator } [ Visibility ]
+                  ( ( "let" | "var" | "const" ) ( IDENT | Unpack ) [ ":" Type ] [ "=" Expr ]
+                  | Type IDENT [ "=" Expr ] )
+                  [ OnChangeHook ] ;
+Unpack          = "[" IDENT { "," IDENT } "]" | "(" IDENT { "," IDENT } ")" ;
+OnChangeHook    = "on_change" "(" IDENT ")" Block ;
+
+FnDecl          = { Decorator } [ Visibility ] [ "static" ]
+                  "fn" IDENT [ GenericParams ] "(" [ ParamList ] ")" [ ( ":" | "->" ) Type ]
+                  ( Block | "=>" Expr ) ;
+ParamList       = Param { "," Param } [ "," ] ;
+Param           = [ "mut" ] [ "..." ] ( "self" | IDENT [ ":" Type ] | Type IDENT ) [ "=" Expr ] ;
+
+ClassDecl       = { Decorator } ( "class" | "struct" ) IDENT [ GenericParams ]
+                  { ( ":" | "implements" | "extends" | "," ) Type } "{" { Member } "}" ;
+BehaviorDecl    = { Decorator } "behavior" IDENT "{" { Member } "}" ;
+ViewDecl        = "view" IDENT "{" { Member } "}" ;
+Member          = VarDecl | FieldDecl | FnDecl | InitDecl | EventHandler | BodyBlock | StateDecl | Separator | "," ;
+FieldDecl       = { Decorator } [ Visibility ] [ "readonly" ] IDENT ":" Type [ Accessors ] [ "=" Expr ] ;
+Accessors       = "{" { ( "get" | "set" ) [ ";" ] } "}" ;
+InitDecl        = "init" "(" [ ParamList ] ")" Block ;
+EventHandler    = "on" IDENT [ "(" [ ParamList ] ")" ] Block ;
+BodyBlock       = "body" Block ;
+StateDecl       = "state" IDENT "{" { FnDecl | EventHandler } "}" ;
+
+InterfaceDecl   = "interface" IDENT "{" { FieldDecl | FnSignature } "}" ;
+FnSignature     = "fn" IDENT "(" [ ParamList ] ")" [ ( ":" | "->" ) Type ] ;
+ImplDecl        = "impl" IDENT [ ":" Type ] "{" { FnDecl } "}" ;
+EnumDecl        = "enum" IDENT [ GenericParams ] "{" { EnumVariant [ "," ] | FnDecl } "}" ;
+EnumVariant     = IDENT [ "(" VariantField { "," VariantField } ")" ] ;
+VariantField    = [ IDENT ":" ] Type ;
+TypeAlias       = "type" IDENT "=" Type ;
+TestDecl        = ( "test" | "bench" ) STRING_LIT Block ;
+
+Decorator       = "@" IDENT [ "(" [ ArgList ] ")" ] ;
+Visibility      = "pub" | "priv" | "public" | "private" ;
+
+(* 3. TYPES & UNITS OF MEASURE *)
+Type            = UnionType [ "in" Number ( ".." | "..<" ) Number ] ;      (* Int in 25..240 *)
+UnionType       = PrimaryType { "|" PrimaryType } ;
+PrimaryType     = BaseType [ "?" ] [ "!" PrimaryType ] ;                    (* nullable, result *)
+BaseType        = IDENT { "." IDENT } [ "<" ( IDENT | Type { "," Type } ) ">" ]  (* list<String>, Int<bpm> *)
+                | "*" [ "mut" | "const" ] PrimaryType                       (* raw pointer *)
+                | "(" [ Type { "," Type } ] ")" [ "->" Type ]               (* tuple or function type *)
+                | "[" Type "]"                                              (* list of *)
+                | STRING_LIT | INT_LIT | SYMBOL_LIT ;                       (* literal types *)
+GenericParams   = "<" IDENT { "," IDENT } ">" ;
+
+(* 4. CONTROL FLOW *)
+Block           = "{" { Statement | Separator } "}" ;
+IfStmt          = "if" Expr Block [ "else" ( IfStmt | Block ) ] ;
+ForStmt         = "for" ( IDENT { "," IDENT } | Unpack ) "in" Expr Block ;
+WhileStmt       = "while" Expr Block ;
+LoopStmt        = "loop" Block ;
+TryStmt         = "try" Block { Catch } [ "finally" Block ] ;
+Catch           = "catch" [ "(" ( Type IDENT | IDENT [ ":" Type ] ) ")" | IDENT ] Block ;
+ReturnStmt      = "return" [ Expr ] [ PostfixCond ] ;
+BreakStmt       = "break" [ PostfixCond ] ;
+ContinueStmt    = "continue" [ PostfixCond ] ;
+ThrowStmt       = "throw" Expr [ PostfixCond ] ;
+DeferStmt       = "defer" ( Block | Expr ) ;
+UnsafeBlock     = "unsafe" Block ;
+UsingStmt       = "using" [ "(" ] [ "var" | "let" ] IDENT "=" Expr [ ")" ] Block ;
+
+(* 5. SHELL *)
+ShellStmt       = "$" WS ShellToken { ShellToken } Newline ;               (* fails fast: ShellError *)
+ShellToken      = SHELL_TEXT | "{" Expr "}" ;                              (* values are quoted for the shell *)
+BacktickCmd     = "`" { SHELL_TEXT | "{" Expr "}" } "`" ;                  (* captures .out .err .code *)
+ExpectStmt      = "expect" ( "$" ShellToken { ShellToken } | STRING_LIT ) [ "timeout" Expr ]
+                  "{" { "on" Expr "=>" ( "send" Expr | Block | Expr ) [ Separator ] } "}" ;
+
+(* 6. EXPRESSIONS, lowest precedence first *)
+ExprStmt        = Expr [ PostfixCond ] ;
+PostfixCond     = ( "if" | "unless" ) Expr ;
+Expr            = AssignExpr ;
+AssignExpr      = TernaryExpr [ ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "**=" | "<-" ) AssignExpr ] ;
+TernaryExpr     = PipeExpr [ "?" TernaryExpr ":" TernaryExpr ] ;
+PipeExpr        = CoalesceExpr { "|>" PostfixExpr } ;                      (* x |> f(a) is f(x, a) or x.f(a) *)
+CoalesceExpr    = OrExpr { "??" OrExpr } ;
+OrExpr          = AndExpr { ( "||" | "or" ) ( AndExpr | Block ) } ;        (* "or { ... }" is a fallback *)
+AndExpr         = NotExpr { ( "&&" | "and" ) NotExpr } ;
+NotExpr         = "not" NotExpr | EqualityExpr ;
+EqualityExpr    = CompareExpr { ( "==" | "!=" | "in" | "not" "in" ) CompareExpr | "is" [ "not" ] Type } ;
+CompareExpr     = RangeExpr { ( "<" | ">" | "<=" | ">=" ) RangeExpr } ;
+RangeExpr       = BitOrExpr [ ( ".." | "..<" ) BitOrExpr ] ;               (* .. includes the end *)
+BitOrExpr       = BitXorExpr { "|" BitXorExpr } ;
+BitXorExpr      = BitAndExpr { "^" BitAndExpr } ;
+BitAndExpr      = ShiftExpr { "&" ShiftExpr } ;
+ShiftExpr       = TermExpr { ( "<<" | ">>" ) TermExpr } ;
+TermExpr        = FactorExpr { ( "+" | "-" ) FactorExpr } ;
+FactorExpr      = CastExpr { ( "*" | "/" | "%" ) CastExpr } ;
+CastExpr        = UnaryExpr { "as" Type } ;
+UnaryExpr       = ( "!" | "-" | "+" | "~" | "*" | "&" | "spawn" | "await" ) UnaryExpr
+                | "spawn" Block
+                | PowerExpr ;
+PowerExpr       = PostfixExpr [ "**" UnaryExpr ] ;
+PostfixExpr     = PrimaryExpr { CallSuffix | MemberSuffix | IndexSuffix | "?" } ;
+CallSuffix      = "(" [ ArgList ] ")" [ LambdaBlock ] ;                    (* no space before "(" *)
+MemberSuffix    = ( "." | "?." ) IDENT [ LambdaBlock ] ;
+IndexSuffix     = "[" ( Expr | [ Expr ] ":" [ Expr ] ) "]" ;               (* index or slice *)
+ArgList         = Arg { "," Arg } [ "," ] ;
+Arg             = [ "..." ] [ IDENT ":" ] Expr ;                           (* an Expr with _ becomes a lambda *)
+
+(* 7. PRIMARY EXPRESSIONS *)
+PrimaryExpr     = Literal | IDENT | "self" | "this" | "super" | "$" IDENT
+                | "(" Expr ")" | TupleLiteral | ListLiteral | TableLiteral | StructLiteral
+                | BacktickCmd | LambdaExpr | AnonFn | MatchExpr | DelayedExpr | CoroutineExpr
+                | ChanExpr | "new" PostfixExpr ;
+TupleLiteral    = "(" [ Expr "," [ Expr { "," Expr } ] ] ")" ;
+ListLiteral     = "[" Expr "for" IDENT { "," IDENT } "in" Expr [ "if" Expr ] "]"
+                | "[" [ [ "..." ] Expr { "," [ "..." ] Expr } [ "," ] ] "]" ;
+TableLiteral    = "{" [ TableEntry { "," TableEntry } [ "," ] ] "}" ;
+TableEntry      = [ ( IDENT | STRING_LIT | INT_LIT | "[" Expr "]" ) ":" ] Expr ;
+StructLiteral   = UPPER_IDENT "{" [ IDENT ":" Expr { "," IDENT ":" Expr } [ "," ] ] "}" ;
+LambdaExpr      = IDENT "=>" ( Expr | Block ) | "(" [ ParamList ] ")" "=>" ( Expr | Block ) ;
+AnonFn          = "fn" "(" [ ParamList ] ")" [ ( ":" | "->" ) Type ] ( Block | "=>" Expr ) ;
+LambdaBlock     = "{" [ "|" IDENT { "," IDENT } "|" ] { Statement | Separator } "}" ;  (* no pipes: one arg, "it" *)
+MatchExpr       = "match" Expr "{" { Pattern [ "if" Expr ] "=>" ( Expr | Block ) [ "," | Newline ] } "}" ;
+Pattern         = SinglePattern { "|" SinglePattern } ;
+SinglePattern   = "_" | Literal [ ( ".." | "..<" ) Literal ] | IDENT { "." IDENT } [ "(" [ Pattern { "," Pattern } ] ")" ]
+                | Type IDENT | "[" [ Pattern { "," Pattern } ] [ ".." IDENT ] "]" | "(" Pattern ")" ;
+DelayedExpr     = "after" PostfixExpr "=>" ( Expr | Block | "continue" | "break" ) ;
+CoroutineExpr   = "coroutine" Block ;
+ChanExpr        = "chan" [ "<" Type ">" ] [ "(" [ ArgList ] ")" ] ;
+
+Literal         = INT_LIT [ "<" IDENT ">" ] | FLOAT_LIT [ "<" IDENT ">" ] | DEC_LIT
+                | STRING_LIT | INTERP_STRING | RAW_STRING | PATH_STRING | SYMBOL_LIT
+                | "true" | "false" | "null" ;
+
+(* 8. TOKENS *)
+IDENT           = ( LETTER | "_" ) { LETTER | DIGIT | "_" } [ "!" ] ;     (* asm! *)
+SYMBOL_LIT      = ":" IDENT ;                     (* only after a space, bracket or operator *)
+INT_LIT         = DIGIT { DIGIT | "_" } | "0x" HEX { HEX | "_" } | "0b" BIN { BIN | "_" } ;
+FLOAT_LIT       = DIGIT { DIGIT | "_" } "." DIGIT { DIGIT | "_" } [ ( "e" | "E" ) [ "+" | "-" ] DIGIT { DIGIT } ] ;
+DEC_LIT         = DIGIT { DIGIT | "_" } [ "." DIGIT { DIGIT | "_" } ] "d" ;                (* 12.50d *)
+STRING_LIT      = '"' { CHAR | ESCAPE | "{" Expr "}" } '"' | '"""' { ANY } '"""' ;
+INTERP_STRING   = '$"' { CHAR | ESCAPE | "{" Expr "}" } '"' ;
+RAW_STRING      = "'" { CHAR } "'" ;                                       (* no escapes, no {expr} *)
+PATH_STRING     = 'p"' { CHAR | "{" Expr "}" } '"' ;
+ESCAPE          = "\" ( "n" | "t" | "r" | "0" | "e" | "\" | '"' | "'" | "{" | "}" | "u{" HEX { HEX } "}" ) ;
+SHELL_TEXT      = ? any character except newline, backtick or "{" ? ;
+Newline         = "\n" | "\r\n" ;

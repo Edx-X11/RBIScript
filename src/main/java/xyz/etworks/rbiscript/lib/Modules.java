@@ -1,0 +1,441 @@
+package xyz.etworks.rbiscript.lib;
+
+import xyz.etworks.rbiscript.Version;
+import xyz.etworks.rbiscript.runtime.*;
+
+import java.io.IOException;
+import java.lang.management.ManagementFactory;
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
+
+/** The standard library: sys, sh, pkg, hw, env, fs, json, http, time, math, term, and rbi's own modules. */
+public final class Modules {
+
+    private Modules() {
+    }
+
+    public static void install(Interpreter in) {
+        RModule sh = SysLib.shell(in);
+        RModule pkg = SysLib.pkg(in);
+        RModule hw = SysLib.hw(in);
+        RModule env = env(in);
+        RModule sys = sys(in);
+        sys.val("shell", sh).val("pkg", pkg).val("hw", hw).val("env", env);
+        RModule fs = fs(in);
+        RModule json = json(in);
+        RModule http = http(in);
+        RModule time = time(in);
+        RModule math = math(in);
+        RModule term = term(in);
+        RModule rose = RbiLib.rose(in);
+        RModule crate = RbiLib.crate(in);
+        RModule weather = RbiLib.weather(in);
+        RModule baafetch = RbiLib.baafetch(in, hw);
+        RModule rbi = new RModule("rbi", "RBIndustries: rose, crate, weather and baafetch")
+                .val("rose", rose).val("crate", crate).val("weather", weather).val("baafetch", baafetch)
+                .val("version", Version.VERSION);
+
+        Map<String, RModule> std = in.stdModules;
+        std.put("sys", sys);
+        std.put("fs", fs);
+        std.put("json", json);
+        std.put("http", http);
+        std.put("time", time);
+        std.put("math", math);
+        std.put("term", term);
+        std.put("rbi", rbi);
+        std.put("env", env);
+        std.put("sh", sh);
+        std.put("pkg", pkg);
+        std.put("hw", hw);
+        std.put("rose", rose);
+        std.put("crate", crate);
+        std.put("weather", weather);
+        std.put("baafetch", baafetch);
+
+        Env g = in.globals;
+        for (var e : std.entrySet()) g.define(e.getKey(), e.getValue(), false);
+        g.define("shell", sh, false);
+        g.define("file", fs, false);
+        g.define("File", fs, false);
+        g.define("Json", json, false);
+        g.define("Math", math, false);
+        g.define("now", new NativeFn("now", a -> ZonedDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)), false);
+    }
+
+    // ============================================================================================== sys
+
+    @SuppressWarnings("unchecked")
+    static RModule sys(Interpreter in) {
+        String osName = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        String os = osName.startsWith("win") ? "windows" : osName.contains("mac") ? "macos" : osName.contains("linux") ? "linux" : osName;
+        RModule m = new RModule("sys", "this computer and this program");
+        m.val("os", os)
+                .val("arch", System.getProperty("os.arch"))
+                .val("args", (List<Object>) (List<?>) in.scriptArgs)
+                .val("is_linux", os.equals("linux"))
+                .val("is_windows", os.equals("windows"))
+                .val("is_mac", os.equals("macos"))
+                .val("version", Version.VERSION)
+                .val("java", System.getProperty("java.version"))
+                .val("home", RPath.of(System.getProperty("user.home")))
+                .val("user", System.getProperty("user.name"))
+                .val("pid", ProcessHandle.current().pid())
+                .val("cpu_count", (long) Runtime.getRuntime().availableProcessors())
+                .fn("hostname", a -> {
+                    try {
+                        return InetAddress.getLocalHost().getHostName();
+                    } catch (IOException e) {
+                        String h = System.getenv("HOSTNAME");
+                        return h == null ? System.getenv("COMPUTERNAME") : h;
+                    }
+                })
+                .fn("cwd", a -> new RPath(in.cwd))
+                .fn("is_root", a -> Shell.isRoot())
+                .fn("exit", a -> {
+                    throw new Builtins.ExitSignal((int) a.integer(0, "code", 0));
+                })
+                .fn("uptime", a -> new Quantity(SysLib.uptimeSeconds(), "sec", true))
+                .fn("processes", a -> SysLib.processes(in))
+                .fn("script", a -> in.mainSource == null || in.mainSource.path() == null ? null : new RPath(in.mainSource.path()));
+        return m;
+    }
+
+    static RModule env(Interpreter in) {
+        RModule m = new RModule("env", "environment variables (also $NAME)");
+        m.fn("get", a -> {
+            Object v = in.getenv(a.str(0));
+            return v == null ? a.get(1, null) : v;
+        }).fn("set", a -> {
+            in.envOverrides.put(a.str(0), Values.str(a.get(1)));
+            return null;
+        }).fn("has", a -> in.getenv(a.str(0)) != null)
+                .fn("all", a -> {
+                    RTable t = new RTable();
+                    for (var e : new java.util.TreeMap<>(System.getenv()).entrySet()) t.map.put(e.getKey(), e.getValue());
+                    t.map.putAll(in.envOverrides);
+                    return t;
+                });
+        return m;
+    }
+
+    // ============================================================================================== fs
+
+    static RModule fs(Interpreter in) {
+        RModule m = new RModule("fs", "files and folders");
+        m.fn("read", a -> Methods.member(in, new RPath(Fs.path(in, a.get(0))), "read", null) instanceof RCallable c ? c.call(in, CallArgs.of(in)) : null)
+                .fn("read_lines", a -> pathCall(in, a, "read_lines"))
+                .fn("read_json", a -> pathCall(in, a, "read_json"))
+                .fn("write", a -> {
+                    Fs.write(Fs.path(in, a.get(0)), Values.str(a.get(1)), false);
+                    return true;
+                })
+                .fn("append", a -> {
+                    Fs.write(Fs.path(in, a.get(0)), Values.str(a.get(1)), true);
+                    return true;
+                })
+                .fn("write_json", a -> {
+                    Fs.write(Fs.path(in, a.get(0)), Json.stringify(a.get(1), true) + "\n", false);
+                    return true;
+                })
+                .fn("exists", a -> Files.exists(Fs.path(in, a.get(0))))
+                .fn("is_dir", a -> Files.isDirectory(Fs.path(in, a.get(0))))
+                .fn("is_file", a -> Files.isRegularFile(Fs.path(in, a.get(0))))
+                .fn("mkdir", a -> pathCall(in, a, "mkdir"))
+                .fn("list", a -> Fs.list(Fs.path(in, a.get(0, "."))))
+                .fn("glob", a -> a.size() == 1 ? Fs.glob(in.cwd, a.str(0)) : Fs.glob(Fs.path(in, a.get(1)), a.str(0)))
+                .fn("walk", a -> Fs.walk(Fs.path(in, a.get(0, "."))))
+                .fn("delete", a -> Fs.delete(Fs.path(in, a.get(0)), a.flag("recursive", false)))
+                .fn("copy", a -> {
+                    try {
+                        Path to = Fs.path(in, a.get(1));
+                        if (to.getParent() != null) Files.createDirectories(to.getParent());
+                        Files.copy(Fs.path(in, a.get(0)), to, StandardCopyOption.REPLACE_EXISTING);
+                        return new RPath(to);
+                    } catch (IOException e) {
+                        throw RbisException.of("IOError", "Copy failed: " + e.getMessage());
+                    }
+                })
+                .fn("move", a -> {
+                    try {
+                        Path to = Fs.path(in, a.get(1));
+                        if (to.getParent() != null) Files.createDirectories(to.getParent());
+                        Files.move(Fs.path(in, a.get(0)), to, StandardCopyOption.REPLACE_EXISTING);
+                        return new RPath(to);
+                    } catch (IOException e) {
+                        throw RbisException.of("IOError", "Move failed: " + e.getMessage());
+                    }
+                })
+                .fn("size", a -> pathCall(in, a, "size"))
+                .fn("sha256", a -> Fs.sha256(Fs.path(in, a.get(0))))
+                .fn("home", a -> RPath.of("~"))
+                .fn("temp", a -> {
+                    try {
+                        return new RPath(a.flag("dir", false) ? Files.createTempDirectory("rbis") : Files.createTempFile("rbis", a.str(0, "suffix", "")));
+                    } catch (IOException e) {
+                        throw RbisException.of("IOError", e.getMessage());
+                    }
+                })
+                .fn("cwd", a -> new RPath(in.cwd))
+                .fn("open", a -> FileHandle.open(in, Fs.path(in, a.get(0)), a.str(1, "mode", "r")));
+        return m;
+    }
+
+    private static Object pathCall(Interpreter in, CallArgs a, String method) {
+        Object f = Methods.member(in, new RPath(Fs.path(in, a.get(0))), method, null);
+        return ((RCallable) f).call(in, new CallArgs(in, new ArrayList<>(a.pos.subList(1, a.size())), a.named, null));
+    }
+
+    // ============================================================================================== json
+
+    static RModule json(Interpreter in) {
+        RModule m = new RModule("json", "JSON text to tables and back");
+        m.fn("parse", a -> Json.parse(a.str(0)))
+                .fn("stringify", a -> Json.stringify(a.get(0), a.flag("pretty", false)))
+                .fn("read", a -> Json.parse(Files.exists(Fs.path(in, a.get(0))) ? readString(Fs.path(in, a.get(0))) : missing(Fs.path(in, a.get(0)))))
+                .fn("write", a -> {
+                    Fs.write(Fs.path(in, a.get(0)), Json.stringify(a.get(1), a.flag("pretty", true)) + "\n", false);
+                    return true;
+                });
+        m.members.put("to_string", m.members.get("stringify"));
+        m.members.put("dump", m.members.get("stringify"));
+        m.members.put("load", m.members.get("parse"));
+        return m;
+    }
+
+    private static String missing(Path p) {
+        throw RbisException.of("FileNotFound", "No such file: " + p);
+    }
+
+    static String readString(Path p) {
+        try {
+            return Files.readString(p, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw RbisException.of("IOError", "Can't read " + p + ": " + e.getMessage());
+        }
+    }
+
+    // ============================================================================================== http
+
+    private static HttpClient client;
+
+    static synchronized HttpClient client() {
+        if (client == null) {
+            client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
+                    .followRedirects(HttpClient.Redirect.NORMAL).build();
+        }
+        return client;
+    }
+
+    static RModule http(Interpreter in) {
+        RModule m = new RModule("http", "web requests");
+        m.fn("get", a -> request(in, "GET", a.str(0), null, a))
+                .fn("post", a -> {
+                    Object body = a.arg(1, "body", null);
+                    if (a.has("json")) body = Json.stringify(a.named("json", null), false);
+                    return request(in, "POST", a.str(0), body == null ? "" : Values.str(body), a);
+                })
+                .fn("put", a -> request(in, "PUT", a.str(0), Values.str(a.arg(1, "body", "")), a))
+                .fn("delete", a -> request(in, "DELETE", a.str(0), null, a))
+                .fn("download", a -> {
+                    String url = a.str(0);
+                    Path to = Fs.path(in, a.get(1));
+                    return Gil.blocking(() -> {
+                        try {
+                            if (to.getParent() != null) Files.createDirectories(to.getParent());
+                            Path tmp = to.resolveSibling(to.getFileName() + ".part");
+                            HttpResponse<Path> res = client().send(HttpRequest.newBuilder(URI.create(url))
+                                    .header("User-Agent", "rbis/" + Version.VERSION).timeout(Duration.ofMinutes(10)).build(),
+                                    HttpResponse.BodyHandlers.ofFile(tmp));
+                            if (res.statusCode() / 100 != 2) {
+                                Files.deleteIfExists(tmp);
+                                throw RbisException.of("HttpError", url + " answered " + res.statusCode()).error.with("status", (long) res.statusCode()).raise();
+                            }
+                            Files.move(tmp, to, StandardCopyOption.REPLACE_EXISTING);
+                            return new RPath(to);
+                        } catch (IOException e) {
+                            throw RbisException.of("HttpError", "Download failed: " + e.getMessage());
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            throw RbisException.of("TimeoutError", "Download interrupted.");
+                        }
+                    });
+                });
+        return m;
+    }
+
+    static Object request(Interpreter in, String method, String url, String body, CallArgs a) {
+        URI uri;
+        try {
+            uri = URI.create(url);
+            if (uri.getScheme() == null || !(uri.getScheme().equals("http") || uri.getScheme().equals("https"))) {
+                throw new IllegalArgumentException("only http and https");
+            }
+        } catch (IllegalArgumentException e) {
+            throw RbisException.value("Not a web address: " + url);
+        }
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri)
+                .timeout(Duration.ofMillis(a.has("timeout") ? Interpreter.toMillis(a.named("timeout", 30L)) : 30_000))
+                .header("User-Agent", "rbis/" + Version.VERSION);
+        if (a.named("headers", null) instanceof RTable h) for (var e : h.map.entrySet()) b.header(Values.str(e.getKey()), Values.str(e.getValue()));
+        if (a.has("json")) b.header("Content-Type", "application/json");
+        b.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
+        return Gil.blocking(() -> {
+            try {
+                HttpResponse<String> res = client().send(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                RTable r = new RTable();
+                r.put("status", (long) res.statusCode());
+                r.put("ok", res.statusCode() / 100 == 2);
+                r.put("body", res.body());
+                r.put("url", res.uri().toString());
+                RTable headers = new RTable();
+                res.headers().map().forEach((k, v) -> headers.map.put(k, String.join(", ", v)));
+                r.put("headers", headers);
+                String text = res.body();
+                r.put("json", new NativeFn("json", x -> Json.parse(text)));
+                if (a.flag("check", false) && res.statusCode() / 100 != 2) {
+                    throw RbisException.of("HttpError", url + " answered " + res.statusCode()).error.with("status", (long) res.statusCode()).raise();
+                }
+                return r;
+            } catch (IOException e) {
+                throw RbisException.of("HttpError", "Couldn't reach " + uri.getHost() + ": " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw RbisException.of("TimeoutError", "Request interrupted.");
+            }
+        });
+    }
+
+    // ============================================================================================== time & math
+
+    static RModule time(Interpreter in) {
+        RModule m = new RModule("time", "clocks, dates and timing");
+        m.fn("now", a -> ZonedDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
+                .fn("ms", a -> System.currentTimeMillis())
+                .fn("stamp", a -> Instant.now().getEpochSecond())
+                .fn("today", a -> LocalDate.now().toString())
+                .fn("format", a -> {
+                    ZonedDateTime t = a.size() > 1 ? Instant.ofEpochMilli(a.integer(1)).atZone(ZoneId.systemDefault()) : ZonedDateTime.now();
+                    try {
+                        return t.format(DateTimeFormatter.ofPattern(a.str(0), Locale.ROOT));
+                    } catch (IllegalArgumentException e) {
+                        throw RbisException.value("Bad time format \"" + a.str(0) + "\": " + e.getMessage());
+                    }
+                })
+                .fn("since", a -> new Quantity(System.currentTimeMillis() - a.integer(0), "ms", true))
+                .fn("sleep", a -> {
+                    Gil.sleep(Interpreter.toMillis(a.get(0)));
+                    return null;
+                })
+                .fn("measure", a -> {
+                    long t0 = System.nanoTime();
+                    in.call(a.fnArg(0));
+                    return new Quantity((System.nanoTime() - t0) / 1e6, "ms", false);
+                })
+                .fn("weekday", a -> LocalDate.now().getDayOfWeek().toString().toLowerCase(Locale.ROOT))
+                .fn("hour", a -> (long) ZonedDateTime.now().getHour());
+        return m;
+    }
+
+    static RModule math(Interpreter in) {
+        RModule m = new RModule("math", "numbers");
+        m.val("pi", Math.PI).val("e", Math.E).val("tau", 2 * Math.PI)
+                .val("inf", Double.POSITIVE_INFINITY).val("nan", Double.NaN)
+                .fn("sqrt", a -> Math.sqrt(a.number(0)))
+                .fn("pow", a -> Ops.binary(in, "**", a.get(0), a.get(1)))
+                .fn("floor", a -> (long) Math.floor(a.number(0)))
+                .fn("ceil", a -> (long) Math.ceil(a.number(0)))
+                .fn("round", a -> Math.round(a.number(0)))
+                .fn("abs", a -> a.get(0) instanceof Long l ? (Object) Math.abs(l) : (Object) Math.abs(a.number(0)))
+                .fn("min", a -> a.number(0) <= a.number(1) ? a.get(0) : a.get(1))
+                .fn("max", a -> a.number(0) >= a.number(1) ? a.get(0) : a.get(1))
+                .fn("clamp", a -> Values.compare(a.get(0), a.get(1)) < 0 ? a.get(1) : Values.compare(a.get(0), a.get(2)) > 0 ? a.get(2) : a.get(0))
+                .fn("sin", a -> Math.sin(a.number(0)))
+                .fn("cos", a -> Math.cos(a.number(0)))
+                .fn("tan", a -> Math.tan(a.number(0)))
+                .fn("atan2", a -> Math.atan2(a.number(0), a.number(1)))
+                .fn("hypot", a -> Math.hypot(a.number(0), a.number(1)))
+                .fn("log", a -> a.size() > 1 ? Math.log(a.number(0)) / Math.log(a.number(1)) : Math.log(a.number(0)))
+                .fn("log10", a -> Math.log10(a.number(0)))
+                .fn("exp", a -> Math.exp(a.number(0)))
+                .fn("random", a -> ThreadLocalRandom.current().nextDouble())
+                .fn("rand_int", a -> ThreadLocalRandom.current().nextLong(a.integer(0), a.integer(1) + 1))
+                .fn("lerp", a -> a.number(0) + (a.number(1) - a.number(0)) * a.number(2));
+        return m;
+    }
+
+    // ============================================================================================== term
+
+    static RModule term(Interpreter in) {
+        RModule m = new RModule("term", "the terminal: questions, menus and progress bars");
+        m.fn("input", a -> Builtins.readLine(in, a.str(0, "prompt", "")))
+                .fn("confirm", a -> {
+                    boolean def = a.flag("default", true);
+                    if (a.flag("yes", false) || "1".equals(in.getenv("RBIS_YES"))) return true;
+                    String ans = Builtins.readLine(in, in.colour("#e7a3ad", "? ") + a.str(0) + (def ? " [Y/n] " : " [y/N] "));
+                    if (ans == null || ans.isBlank()) return def;
+                    return ans.strip().toLowerCase(Locale.ROOT).startsWith("y");
+                })
+                .fn("choose", a -> {
+                    List<Object> options = a.list(1);
+                    if (options.isEmpty()) throw RbisException.value("choose() needs at least one option.");
+                    in.out.println(in.colour("#e7a3ad", "? ") + a.str(0));
+                    for (int i = 0; i < options.size(); i++) {
+                        in.out.println("  " + in.colour("#f0a359", String.valueOf(i + 1)) + ") " + Values.str(options.get(i)));
+                    }
+                    while (true) {
+                        String ans = Builtins.readLine(in, "  pick 1-" + options.size() + ": ");
+                        if (ans == null) return a.named("default", options.get(0));
+                        try {
+                            int n = Integer.parseInt(ans.strip());
+                            if (n >= 1 && n <= options.size()) return options.get(n - 1);
+                        } catch (NumberFormatException ignored) {
+                            for (Object o : options) if (Values.str(o).equalsIgnoreCase(ans.strip())) return o;
+                        }
+                    }
+                })
+                .fn("password", a -> {
+                    var console = System.console();
+                    if (console == null) return Builtins.readLine(in, a.str(0, "prompt", "Password: "));
+                    char[] pw = Gil.blocking(() -> console.readPassword("%s", a.str(0, "prompt", "Password: ")));
+                    return pw == null ? null : new String(pw);
+                })
+                .fn("clear", a -> {
+                    if (in.color) in.out.print("\u001b[2J\u001b[H");
+                    return null;
+                })
+                .fn("width", a -> {
+                    String cols = System.getenv("COLUMNS");
+                    try {
+                        return cols == null ? 80L : Long.parseLong(cols.strip());
+                    } catch (NumberFormatException e) {
+                        return 80L;
+                    }
+                })
+                .fn("bold", a -> in.color ? "\u001b[1m" + Values.str(a.get(0)) + "\u001b[22m" : Values.str(a.get(0)))
+                .fn("dim", a -> in.color ? "\u001b[2m" + Values.str(a.get(0)) + "\u001b[22m" : Values.str(a.get(0)))
+                .fn("italic", a -> in.color ? "\u001b[3m" + Values.str(a.get(0)) + "\u001b[23m" : Values.str(a.get(0)))
+                .fn("underline", a -> in.color ? "\u001b[4m" + Values.str(a.get(0)) + "\u001b[24m" : Values.str(a.get(0)))
+                .fn("progress", a -> Progress.create(in, a.integer(0), a.str(1, "label", "")))
+                .val("color", in.color);
+        return m;
+    }
+}

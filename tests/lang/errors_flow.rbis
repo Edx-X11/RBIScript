@@ -1,0 +1,85 @@
+// Result types with ? and `or` fallbacks
+struct Config { name: String, debug: Bool = false }
+impl Config { fn default() => Config { name: "default" } }
+
+fn read_config(String path) -> Config!IOError {
+    let raw = fs.read(path)?
+    let t = json.parse(raw)?
+    return Config { name: t.name }
+}
+
+let cfg = read_config("does-not-exist.json") or {
+    print("Using default config")
+    Config.default()
+}
+print(cfg.name)
+print("missing error was:", (read_config("nope.json") or { error }).kind)
+
+// try / catch / finally, with kinds
+fn risky(int n) {
+    if n == 0 { throw ValueError("zero!") }
+    if n == 1 { throw "plain text" }
+    return 10 / n
+}
+for n in [0, 1, 2] {
+    try {
+        print("got", risky(n))
+    } catch (ValueError e) {
+        print("value:", e.message)
+    } catch (e) {
+        print("other:", e.kind, e.message)
+    } finally {
+        print("finally", n)
+    }
+}
+
+// custom error classes
+class QuotaError {
+    var message = ""
+    var used = 0
+    init(int used) { self.used = used; self.message = "over quota by {used}" }
+}
+try { throw QuotaError(3) } catch (QuotaError q) { print("quota:", q.used, q.message) }
+
+// defer runs in reverse when the function ends, even on error
+fn work() {
+    defer print("defer 1")
+    defer { print("defer 2") }
+    print("working")
+    throw IOError("disk gone")
+}
+try { work() } catch (IOError e) { print("after work:", e.message) }
+
+// math errors and assertions
+try { print(1 / 0) } catch (MathError e) { print(e.message) }
+assert_eq(2 + 2, 4)
+let err = assert_throws(() => [1, 2][5])
+print(err.kind)
+
+// postfix if / unless, loops
+var total = 0
+for i in 1..10 {
+    continue if i % 2 == 0
+    total += i
+    break if i >= 7
+}
+print("total", total)
+var k = 0
+while true { k += 1; break unless k < 3 }
+print("k", k)
+loop {
+    k -= 1
+    if k == 0 { break }
+}
+print("k", k)
+
+// unsafe and asm are checked, and refuse to run on the JVM
+fn halt_cpu() { asm!("hlt") }
+try { halt_cpu() } catch (UnsupportedError e) { print("asm:", e.kind) }
+try {
+    unsafe {
+        let vga = 0xb8000 as *mut u16
+        *vga = (0x0f as u16) << 8 | (65 as u16)
+    }
+} catch (UnsupportedError e) { print("pointer:", e.kind) }
+print(300 as u8, -1 as u16, "0x1F" as Int, 3.9 as Int, "2.5" as Float)
