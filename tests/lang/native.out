@@ -22,3 +22,5 @@ limited: true
 2 8 8
 RBI 7 {label: "RBI", id: 7}
 "much too long" is 13 bytes; the field holds 7.
+[1, 3]
+a lambda from outside isn't: true

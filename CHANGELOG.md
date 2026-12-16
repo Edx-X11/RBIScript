@@ -3,6 +3,25 @@
 Releases are numbered `<series>.<build>`; the series is `revision` in `pom.xml`. Every release is on the
 [releases page](https://github.com/Edx-X11/RBIScript/releases).
 
+## 0.12
+
+- **`asm!`**: x86-64 assembly (Intel syntax) inside `unsafe`, run for real on Linux. rbis has its own assembler,
+  checked byte for byte against GNU `as`: arithmetic, logic, shifts, `imul`, `popcnt`/`lzcnt`/`tzcnt`, `bswap`,
+  `cmovCC`, jumps to labels, `cpuid`, `rdtsc`. Arguments in `rdi`..`r9`, the answer in `rax`. No memory operands, no
+  stack access (callee-saved registers are saved for you), no division and no system calls, so code can't hurt the
+  program around it; privileged instructions are refused with an explanation. `asm.fn` compiles once,
+  `asm.bytes`/`asm.hex` show the machine code anywhere. New error: `AsmError`.
+- **eBPF kernel hooks**: `@kernel_hook("tracepoint:...", fields:, comm:, pid:, filter:)` and
+  `@kernel_count(..., by:, every:)` functions run when things happen in the Linux kernel, through one bpftrace
+  program (with sudo when needed). `kernel.script()`, `kernel.hooks()`, `kernel.stop()`; `--dry-run` shows the
+  program. CI runs real hooks as root.
+- **`rbis new NAME -t tool|service|app|setup`**: a project with a working script, tests and a README.
+- **`rbis watch FILE`**: run again on every save. **`rbis explain WORD`**: what an error, keyword or module is and
+  what to do. **`rbis doctor`**: checks the setup.
+- **The prompt**: `:doc NAME` and `:time CODE`.
+- A lambda written inside `unsafe { }` is unsafe too (like Rust closures). `list.decode()` turns bytes into text.
+- New example: `examples/cpu-info.rbis` (the CPU's maker and features with `cpuid`, its cycle rate with `rdtsc`).
+
 ## 0.11
 
 - **Documentation, much more of it.** New wiki pages (and site pages): a 13-chapter **Tutorial** that builds a

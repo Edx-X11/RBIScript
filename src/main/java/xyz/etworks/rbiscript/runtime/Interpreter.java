@@ -164,6 +164,7 @@ public final class Interpreter {
     }
 
     public void waitForTimers() {
+        Kernel.startPending(this); // kernel hooks start once the top of the script has run
         while (pendingTimers.get() > 0 || keepAlive.get() > 0) Gil.sleep(10);
     }
 
@@ -270,6 +271,7 @@ public final class Interpreter {
                     if (!isIdentifier(d.name())) return null;
                 }
                 if (fn.hasDecorator("tool")) toolFunctions.add(fn);
+                if (fn.hasDecorator("kernel_hook") || fn.hasDecorator("kernel_count")) Kernel.register(this, d, fn, env);
                 if (fn.hasDecorator("fuzz")) {
                     fuzzes.add(fn);
                     if (!isIdentifier(d.name())) return null;
@@ -802,8 +804,10 @@ public final class Interpreter {
                 return v;
             }
             case Lambda l -> {
-                return new RFunction(l.name(), l.params(), l.ret(), l.body(), env, source(), List.of(), null, null,
+                RFunction fn = new RFunction(l.name(), l.params(), l.ret(), l.body(), env, source(), List.of(), null, null,
                         env.ownerClass(), false, null);
+                fn.unsafeBody = inUnsafe();
+                return fn;
             }
             case Backtick b -> {
                 String cmd = buildCommand(b.parts(), env);
@@ -1243,6 +1247,7 @@ public final class Interpreter {
         boolean lenient = f.name.startsWith("<");
         bindParams(f, a, env, lenient);
         Frame frame = new Frame(f.name, f.source);
+        if (f.unsafeBody) frame.unsafe = 1; // a lambda written inside unsafe { } is unsafe too, like Rust's closures
         Deque<Frame> frames = FRAMES.get();
         if (frames.size() > MAX_DEPTH) {
             throw RbisException.of("Error", "Too many nested calls (over " + MAX_DEPTH + ").").error

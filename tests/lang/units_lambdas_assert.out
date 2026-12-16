@@ -9,3 +9,5 @@ assert 2 + 2 == 5 (left side: 4, right side: 5)
 shouting (assert "abc".upper() == "ABD") (left side: "ABC", right side: "ABD")
 assert false
 1
+RBI hi 3
+decode() takes bytes (0 to 255), and item 0 is 300.

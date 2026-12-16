@@ -141,11 +141,34 @@ final class Repl {
                     Type RBIScript and press Enter. Blocks that aren't finished continue on the next line.
                       :vars          names you have defined
                       :load FILE     run a file here, keeping its names
+                      :doc NAME      what a keyword, error, module or function is
+                      :time CODE     run CODE and say how long it took
                       :reset         forget everything you defined
                       :clear         clear the screen
                       :quit          leave (or Ctrl+D)
                     Try:  print(rose.pink("hello"))   ·   [x * x for x in 1..5]   ·   `uname -r`.out""");
             case ":vars" -> in.out.println(String.join("  ", new TreeSet<>(env.vars.keySet())));
+            case ":doc" -> {
+                String w = parts.length > 1 ? parts[1].strip() : "";
+                var b = env.find(w);
+                if (b != null && b.value instanceof xyz.etworks.rbiscript.runtime.RFunction f) {
+                    StringBuilder sig = new StringBuilder("fn " + f.name + "(");
+                    for (int i = 0; i < f.params.size(); i++) {
+                        var p = f.params.get(i);
+                        sig.append(i > 0 ? ", " : "").append(p.name()).append(p.type() == null ? "" : ": " + p.type());
+                    }
+                    in.out.println(in.colour("#f3c1c9", sig.append(")").append(f.ret == null ? "" : ": " + f.ret).toString()));
+                } else {
+                    Tools.explain(java.util.List.of(w.isEmpty() ? "?" : w), in.out, in.out, in.color);
+                }
+            }
+            case ":time" -> {
+                String code = parts.length > 1 ? parts[1] : "";
+                long t0 = System.nanoTime();
+                eval(code, "<repl:time>");
+                double ms = (System.nanoTime() - t0) / 1e6;
+                in.out.println(in.colour("#9e8c99", String.format("took %.2f ms", ms)));
+            }
             case ":reset" -> {
                 env = new Env(in.globals);
                 in.out.println("Forgotten.");

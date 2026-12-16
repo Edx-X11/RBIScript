@@ -168,7 +168,8 @@ let top = users
 
 `map select filter where reject reduce each each_with_index sort sorted sort_by order_by order_by_desc reverse
 reversed join sum min max avg any all none first last find find_index take skip take_while distinct group_by
-partition chunk flatten zip slice push pop insert remove contains index_of count len copy shuffled random`.
+partition chunk flatten zip slice push pop insert remove contains index_of count len copy shuffled random decode`
+(`decode()` turns a list of bytes into text: `[82, 66, 73].decode()` is `"RBI"`; `"RBI".bytes()` goes the other way).
 
 Tables are Lua-style: one value can be a list and a map at once, and a function stored in a table gets the table as
 `self` when its first parameter is called `self`:
@@ -493,6 +494,9 @@ unsafe {
 mem.free(p)
 ```
 
+A lambda written inside `unsafe { }` is unsafe too (like a Rust closure), so `unsafe { names.map(n => strlen(n)) }`
+works; a function written outside stays safe wherever it's called from.
+
 `mem.alloc(bytes)` or `mem.alloc(n, of: "type")`, `mem.free(ptr)`, `mem.cstring("text")` (a NUL-terminated copy),
 `mem.string(ptr)`, `mem.bytes(ptr, n)`, `mem.size_of("u16")` and `mem.regions()` (what rbis knows). `p as *mut u8`
 looks at the same memory as another type.
@@ -532,11 +536,59 @@ and `.free()` gives the memory back. `examples/native.rbis` fills a `struct utsn
 Native code can step around every other limit, so `rbis --sandbox`, `with caps(...)` and apps refuse `extern`
 calls, `mem.alloc` and the rest unless native code is allowed: `--allow-native` or `caps(native: true)`.
 
+### Assembly: asm!
+
+`asm!` runs x86-64 assembly (Intel syntax) inside `unsafe`. Arguments arrive in `rdi`, `rsi`, `rdx`, `rcx`, `r8`
+and `r9`, and the answer is whatever is in `rax` at the end:
+
+```rbis
+unsafe {
+    print(asm!("mov rax, rdi; add rax, rsi", 2, 3))           // 5
+
+    let sum_to = asm.fn("""
+        xor eax, eax
+        test rdi, rdi
+        jz done
+    again:
+        add rax, rdi
+        dec rdi
+        jnz again
+    done:
+    """)
+    print(sum_to(100))                                        // 5050
+
+    print(asm!("popcnt rax, rdi", 0b1011_0111))               // 6 bits set
+    let ticks = asm!("rdtsc; shl rdx, 32; or rax, rdx")       // the CPU's cycle counter
+}
+print(asm.hex("mov rax, rdi; add rax, rsi"))                 // 48 89 f8 48 01 f0 c3 (works anywhere)
+```
+
+rbis has its own assembler, checked byte for byte against GNU `as`. It knows `mov`, `add`, `sub`, `and`, `or`, `xor`,
+`adc`, `sbb`, `cmp`, `test`, `xchg`, `imul`, `inc`, `dec`, `neg`, `not`, the shifts and rotates, `bswap`, `popcnt`,
+`lzcnt`, `tzcnt`, `cmovCC`, `jmp` and every `jCC` to labels (`name:`), `cpuid`, `rdtsc`, `pause`, `nop` and `ret`,
+on 64-bit (`rax`) and 32-bit (`eax`) registers, with comments after `//` or `#` and `;` between instructions.
+
+It's deliberately the part of x86-64 that can't hurt the program around it:
+
+- **No memory operands** (`[rdi]`): code works on registers and numbers, so it can't read or write memory it
+  doesn't own. Pass values in and return them in `rax`.
+- **The stack is looked after.** `rsp` and `rbp` are off limits and there's no `push` or `pop`. Callee-saved
+  registers the code changes (`rbx`, `r12`-`r15`, and `rbx` for `cpuid`) are saved and put back automatically.
+- **No division**, because dividing by zero would stop the whole program; no system calls (`syscall`, `int`), which
+  would go around every check rbis makes (use `extern` instead).
+- **Privileged instructions** (`hlt`, `cli`, `in`, `out`, moves to control registers...) are refused with an
+  explanation: the CPU stops any program that isn't the kernel from running them.
+
+Code runs on Linux on x86-64: rbis maps memory for it as writable, copies the code in, then switches it to
+executable (never both at once). Elsewhere `asm.supported()` is false and `asm!` says why, but `asm.bytes` and
+`asm.hex` still show the machine code. A mistake is an `AsmError` naming the line. Like all native code, `asm!` is
+off under `--sandbox` and `with caps` unless native code is allowed.
+
 ### Still out of reach
 
-`asm!` and eBPF `@kernel_hook`s parse, and `rbis check` accepts them, but they need RBIScript compiled to machine
-code, so running them stops with an `UnsupportedError`. Casts like `300 as u8` (44) and `-1 as u16` (65535) work
-everywhere.
+A bootloader or kernel written in RBIScript (code that runs without an operating system, at fixed hardware
+addresses) would need RBIScript compiled to machine code. Reading C headers with `#include` isn't offered: declare the
+functions you need with `extern`. Casts like `300 as u8` (44) and `-1 as u16` (65535) work everywhere.
 
 ## A program's entry point
 

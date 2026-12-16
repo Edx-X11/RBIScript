@@ -88,10 +88,22 @@ deep recursion, switch the Windows console to UTF-8, and pass the setting that n
 
 ```sh
 rbis version
+rbis doctor
 ```
 
-It prints something like `rbis 0.10.4 (Java 21.0.5, Linux)`. `rbis help` lists every command, and the
-[[CLI Reference]] explains them all.
+`rbis version` prints something like `rbis 0.12.1 (Java 21.0.5, Linux)`. `rbis doctor` checks the rest of your
+setup (Java, PATH, your package manager, your editor) and says what, if anything, to fix. `rbis help` lists every
+command, and the [[CLI Reference]] explains them all.
+
+To start a project with everything in place (a script, tests and a README), use `rbis new`:
+
+```sh
+rbis new my-tool              # a command-line tool; also -t service, -t app or -t setup
+cd my-tool
+rbis main.rbis                # run it
+rbis test                     # its tests
+rbis watch main.rbis          # run it again every time you save
+```
 
 ## 4. Your first script
 
@@ -156,11 +168,14 @@ rbis› :quit
 | `:help` | List these commands |
 | `:vars` | The names you've defined |
 | `:load FILE` | Run a file here and keep its names, so you can try its functions |
+| `:doc NAME` | What a function, keyword, module or error is |
+| `:time CODE` | Run CODE and say how long it took |
 | `:reset` | Forget everything you've defined |
 | `:clear` | Clear the screen |
 | `:quit` (or Ctrl+D) | Leave |
 
-Errors in the prompt are shown and forgotten: you carry on where you were.
+Errors in the prompt are shown and forgotten: you carry on where you were. `:doc NAME` says what a function,
+keyword, module or error is, and `:time CODE` runs something and says how long it took.
 
 ## 6. Running scripts
 

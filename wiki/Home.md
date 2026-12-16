@@ -70,7 +70,7 @@ block on these pages is checked against the language on every change.
 - **Event-driven**: Udon-style behaviors, Papyrus-style scripts, system events (power, network, USB, VR headsets),
   Inform-style rules, Lucid's `pre(x)`, and `service` blocks that install as real services.
 - **Little languages**: Janet-style `peg { }` grammars and Rebol-style dialects (`net.rules #[allow 22 from lan]`).
-- **Native code**: `extern "c" fn` calls and C-style `layout`s, with memory access checked so mistakes are errors,
-  not crashes.
-- **Tooling**: an interactive prompt, `rbis check`, `rbis test`, friendly errors that point at the exact spot, a
-  language server and a VS Code extension.
+- **Native code**: `extern "c" fn` calls, C-style `layout`s, real x86-64 `asm!` and eBPF `@kernel_hook`s, all
+  checked so mistakes are errors, not crashes.
+- **Tooling**: `rbis new` project templates, `rbis watch`, `rbis explain`, `rbis doctor`, an interactive prompt,
+  `rbis check`, `rbis test`, friendly errors that point at the exact spot, a language server and a VS Code extension.

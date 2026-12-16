@@ -59,3 +59,6 @@ layout Tag { label: char[8], id: u16 }
 let t = Tag.new(label: "RBI", id: 7)
 print(t.label, t.id, t.to_table())
 try { t.label = "much too long" } catch (ValueError e) { print(e.message) }
+unsafe { print(["a", "bcd"].map(s => strlen(s))) }      // a lambda written inside unsafe is unsafe too
+let outside = s => strlen(s)
+unsafe { try { outside("x") } catch (UnsafeError e) { print("a lambda from outside isn't:", e.message.contains("unsafe")) } }

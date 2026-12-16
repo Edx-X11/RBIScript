@@ -62,6 +62,10 @@ To the service's log: `rbis service logs NAME` (on Linux this is `journalctl --u
 
 ## Errors
 
+**What does this error mean?**
+`rbis explain ShellError` (or any error type) says what it means and what to do; it works for keywords and modules
+too (`rbis explain match`, `rbis explain fs`). `rbis doctor` checks your setup.
+
 **What do the error types mean?**
 
 | Error | Usually means |
@@ -76,6 +80,7 @@ To the service's log: `rbis service logs NAME` (on Linux this is `journalctl --u
 | `CapabilityError` | Something a sandbox or `with caps(...)` doesn't allow |
 | `MemoryError`, `UnsafeError`, `NativeError` | Native code: memory rbis doesn't know, a pointer outside `unsafe`, a missing C function |
 | `AssertError` | A test's `assert` failed |
+| `AsmError` | `asm!` code the assembler can't or won't take (the message says which line and why) |
 
 Every error is an `Error`, and they nest (`FileNotFound` is an `IOError`), so `catch (IOError e)` catches all file
 problems. [[Errors and Testing]] has the full family.

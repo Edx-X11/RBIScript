@@ -19,3 +19,5 @@ try { assert "abc".upper() == "ABD", "shouting" } catch (AssertError e) { print(
 try { assert false } catch (AssertError e) { print(e.message) }
 let assert_count = 1          // assert is still a fine start for a name
 print(assert_count)
+print([82, 66, 73].decode(), [104, 105, 0, 120].decode(), [104, 0, 105].decode(keep_nul: true).len())
+try { [300].decode() } catch (ValueError e) { print(e.message) }

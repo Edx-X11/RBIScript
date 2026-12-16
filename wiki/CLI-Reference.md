@@ -17,6 +17,10 @@ Options go before the file or command; everything after the file name is the scr
 | `rbis FILE.rbis [ARGS...]` | Run a script. `ARGS` arrive in `sys.args`; if the file has `fn main(args)`, it's called with them |
 | `rbis -e "CODE"` | Run one line of code |
 | `rbis - [ARGS...]` | Run a script read from standard input: `cat setup.rbis \| rbis -` |
+| `rbis new NAME [-t KIND]` | Start a project in a new folder: `tool` (the default), `service`, `app` or `setup`, each with a working script, tests and a README |
+| `rbis watch FILE [ARGS...]` | Run a script, then run it again every time a `.rbis` file next to it is saved |
+| `rbis explain WORD` | What an error (`rbis explain ShellError`), keyword (`match`) or module (`fs`) is, and what to do about it |
+| `rbis doctor` | Check the setup: Java, rbis on PATH, the package manager, the editor, `asm!`, kernel hooks, the `@persist` store |
 | `rbis check FILE...` | Read files and report mistakes without running anything (exit code 1 if any) |
 | `rbis test [PATH...]` | Run tests (see below); with no path, everything under the current folder |
 | `rbis service ...` | Turn `service` blocks into real services (see below) |
