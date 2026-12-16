@@ -53,7 +53,7 @@ KEYWORDS = set("""if else unless match for in while loop break continue return t
 after spawn await expect on send rule when""".split())
 # select ... from ... where ...: only keywords when they aren't a method name (.where, .select)
 QUERY = set("""select distinct from where group by into having order desc asc limit offset""".split())
-DECL = set("""let var const fn class struct enum interface impl type behavior view state script supervisor service fuzz grain peg init body import as is
+DECL = set("""let var const fn class struct enum interface impl type behavior view state script supervisor service fuzz grain dialect peg init body import as is
 implements extends static pub priv readonly mut unsafe coroutine chan test bench new and or not timeout""".split())
 TYPES = set("""Int Float String Bool List Map Table Any Void Symbol Path Fn Tuple Range Dec int float string str bool
 list map table any void dec u8 u16 u32 u64 i8 i16 i32 i64 f32 f64""".split())
@@ -244,8 +244,8 @@ FEATURES = [
      "ready to use."),
     ("Event-driven", "Ideas from Udon (events by name, <code>@synced</code> + <code>sync()</code>), Papyrus-style "
      "<code>script</code>s woken by timers and power or network events, and class states."),
-    ("Parsing without regex soup", "Janet-style <code>peg { }</code> grammars with named captures read like the "
-     "text they match."),
+    ("Grammars and little languages", "Janet-style <code>peg { }</code> grammars read like the text they match, and "
+     "Rebol-style <code>dialect</code>s turn <code>net.rules #[allow 22 from lan]</code> into a firewall."),
     ("Small and tested", "One <code>rbis.jar</code>, no dependencies, Java 21. <code>rbis test</code>, "
      "<code>test</code> blocks and <code>fuzz</code> blocks that shrink what breaks them are built in."),
     ("Installs itself as a service", "A <code>service</code> block becomes a systemd unit (or a udev rule for a USB "

@@ -68,6 +68,12 @@ public final class Methods {
                 }
                 return Builtin.of(in, obj, name);
             }
+            case RBlock b -> {
+                return RBlock.member(in, b, name);
+            }
+            case RDialect d -> {
+                return d.member(in, name);
+            }
             case RClass c -> {
                 RFunction st = c.staticMethod(name);
                 if (st != null) return st;
@@ -199,6 +205,9 @@ public final class Methods {
 
     public static Object index(Interpreter in, Object obj, Object idx) {
         switch (obj) {
+            case RBlock b -> {
+                return index(in, new ArrayList<>(b.items), idx);
+            }
             case List<?> l -> {
                 if (idx instanceof RRange r) return slice(in, obj, r.from(), r.inclusive() ? r.to() + 1 : r.to());
                 return l.get(listIndex(l.size(), idx));
@@ -322,6 +331,9 @@ public final class Methods {
     @SuppressWarnings("unchecked")
     public static Iterator<Object> iterate(Interpreter in, Object v) {
         switch (v) {
+            case RBlock b -> {
+                return new ArrayList<>(b.items).iterator();
+            }
             case List<?> l -> {
                 return new ArrayList<Object>(l).iterator();
             }

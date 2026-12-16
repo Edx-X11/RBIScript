@@ -193,9 +193,10 @@ public final class Types {
             case "map", "table", "dict", "object" -> "map";
             case "any", "dynamic" -> "any";
             case "void", "unit", "null", "nil" -> "void";
-            case "symbol", "sym" -> "symbol";
+            case "symbol", "sym", "word" -> "symbol";
+            case "block" -> "block";
             case "path" -> "path";
-            case "fn", "func", "function", "callable" -> "fn";
+            case "fn", "func", "function", "callable", "code" -> "fn";
             case "tuple" -> "tuple";
             case "range" -> "range";
             case "task" -> "task";
@@ -338,6 +339,9 @@ public final class Types {
             }
             case "symbol" -> {
                 return v instanceof Sym;
+            }
+            case "block" -> {
+                return v instanceof RBlock;
             }
             case "path" -> {
                 return v instanceof RPath;

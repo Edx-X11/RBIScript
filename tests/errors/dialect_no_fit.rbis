@@ -1,0 +1,7 @@
+dialect Lights {
+    on (room: Word) => room
+}
+Lights #[
+    on kitchen
+    off hall
+]

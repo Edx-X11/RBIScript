@@ -76,7 +76,8 @@ public final class Modules {
         std.put("events", events);
         std.put("net", net);
         std.put("rules", xyz.etworks.rbiscript.runtime.Rules.module(in));
-                std.put("ai", Ai.module(in)); // off until a script turns it on (see Ai)
+        std.put("ui", ui(in));
+        std.put("ai", Ai.module(in)); // off until a script turns it on (see Ai)
 
         Env g = in.globals;
         for (var e : std.entrySet()) g.define(e.getKey(), e.getValue(), false);
@@ -540,9 +541,23 @@ public final class Modules {
         return v instanceof Sym s ? s.name : Values.str(v);
     }
 
+    /** ui.build #[...] / ui.render #[...]: the view-pieces dialect in src/main/resources/rbis/ui.rbis. */
+    static RModule ui(Interpreter in) {
+        RModule m = new RModule("ui", "view pieces from a #[ ] block: title, text, button, toggle, progress, row, column");
+        m.fn("build", a -> in.builtinDialect("ui.rbis", "UiDialect", "ui.build").call(in, a));
+        m.fn("render", a -> {
+            Object view = in.builtinDialect("ui.rbis", "UiDialect", "ui.build").call(in, a);
+            return in.call(in.globals.find("render").value, view);
+        });
+        m.fn("phrases", a -> in.builtinDialect("ui.rbis", "UiDialect", "ui.build").member(in, "phrases") instanceof RCallable c
+                ? c.call(in, a) : null);
+        return m;
+    }
+
     static RModule net(Interpreter in) {
         RModule m = new RModule("net", "network links");
         m.fn("online", a -> Events.networkUp())
+                .fn("rules", a -> in.builtinDialect("net_rules.rbis", "NetRules", "net.rules").call(in, a)) // net.rules #[allow 22 from lan]
                 .fn("wait_for_link", a -> {
                     long ms = a.has("timeout") || a.size() > 0 ? Interpreter.toMillis(a.arg(0, "timeout", 30L)) : 30_000;
                     long end = System.currentTimeMillis() + ms;

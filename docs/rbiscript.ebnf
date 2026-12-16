@@ -16,7 +16,7 @@ ModulePath      = IDENT { "." IDENT } ;
 (* 2. STATEMENTS *)
 Statement       = ImportStmt | VarDecl | FnDecl | ClassDecl | StructDecl | EnumDecl
                 | InterfaceDecl | ImplDecl | TypeAlias | BehaviorDecl | ViewDecl | ScriptDecl
-                | SupervisorDecl | ServiceDecl | RuleDecl | TestDecl | FuzzDecl | IfStmt | ForStmt | WhileStmt | LoopStmt | TryStmt
+                | SupervisorDecl | ServiceDecl | RuleDecl | DialectDecl | TestDecl | FuzzDecl | IfStmt | ForStmt | WhileStmt | LoopStmt | TryStmt
                 | ReturnStmt | BreakStmt | ContinueStmt | ThrowStmt | DeferStmt
                 | UnsafeBlock | UsingStmt | ExpectStmt | ShellStmt | ExprStmt ;
 
@@ -60,6 +60,10 @@ TestDecl        = ( "test" | "bench" ) STRING_LIT Block ;
 FuzzDecl        = "fuzz" STRING_LIT "(" Param { "," Param } ")" Block ;     (* every Param has a type *)
 ServiceDecl     = "service" IDENT [ "(" IDENT ":" Expr { "," IDENT ":" Expr } ")" ] Block ;
 RuleDecl        = "rule" STRING "when" Expr Block ;   (* runs each time the condition turns true *)
+DialectDecl     = "dialect" IDENT "{" { VarDecl | FnDecl | "on" ( "start" | "end" ) PhraseBody | Phrase } "}" ;
+Phrase          = PhrasePart { PhrasePart } PhraseBody ;
+PhrasePart      = ( IDENT | STRING | OP | "(" IDENT [ ":" Type ] [ "..." ] ")" ) [ "?" ] ;  (* ... several, ? optional *)
+PhraseBody      = "=>" ( Expr | Block ) | Block ;
                   (* settings: description, start (:login :boot every(d) at("HH:MM") usb(vendor:, product:)),
                      restart (:on_failure :always :never), after (:network), env, args *)
 
@@ -135,7 +139,7 @@ Arg             = [ "..." ] [ IDENT ":" ] Expr ;                           (* an
 (* 7. PRIMARY EXPRESSIONS *)
 PrimaryExpr     = Literal | IDENT | "self" | "this" | "super" | "$" IDENT
                 | "(" Expr ")" | TupleLiteral | ListLiteral | TableLiteral | StructLiteral
-                | BacktickCmd | LambdaExpr | AnonFn | MatchExpr | QueryExpr | PreExpr | DelayedExpr | CoroutineExpr
+                | BacktickCmd | LambdaExpr | AnonFn | MatchExpr | QueryExpr | PreExpr | QuotedBlock | DelayedExpr | CoroutineExpr
                 | ChanExpr | PegExpr | "new" PostfixExpr ;
 PegExpr         = "peg" "{" { [ IDENT ":" ] Expr ( "," | Newline ) } "}" ;   (* pieces in order; name: labels a capture *)
 TupleLiteral    = "(" [ Expr "," [ Expr { "," Expr } ] ] ")" ;
@@ -157,6 +161,8 @@ QueryExpr       = "select" [ "distinct" ] Column { "," Column }
                   [ "limit" Expr ] [ "offset" Expr ] ;            (* the clause words are only keywords here *)
 Column          = [ IDENT ":" ] Expr ;                            (* one unnamed column: a list of values *)
 PreExpr         = "pre" "(" IDENT [ "," Expr ] ")" ;               (* the value before the latest change *)
+QuotedBlock     = "#[" { BlockItem | Newline | "," } "]" ;          (* also: Expr QuotedBlock calls Expr with it *)
+BlockItem       = IDENT | OP | Literal | "(" Expr ")" | "{" [ "|" Params "|" ] Statements "}" | "[" { BlockItem } "]" ;
 Pattern         = SinglePattern { "|" SinglePattern } ;
 SinglePattern   = "_" | Literal [ ( ".." | "..<" ) Literal ] | IDENT { "." IDENT } [ "(" [ Pattern { "," Pattern } ] ")" ]
                 | Type IDENT | "[" [ Pattern { "," Pattern } ] [ ".." IDENT ] "]" | "(" Pattern ")" ;

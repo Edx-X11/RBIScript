@@ -126,11 +126,12 @@ system events, Udon-inspired `behavior`s, WitcherScript-style class `state`s and
 | Module | What it does |
 | --- | --- |
 | `sys`, `sh`, `env` | The machine, commands (quoted safely), environment variables, processes |
-| `events`, `net` | Named events (and power, battery and network events from the system), network links |
+| `events`, `net` | Named events (and power, battery and network events from the system), network links, `net.rules #[...]` firewalls |
 | `pkg` | Install software: pacman with yay/paru for the AUR, apt, dnf, zypper, apk, brew, winget, flatpak |
 | `hw` | GPU, CPU, RAM, audio, VR headsets, CPU temperature |
 | `fs`, `json`, `http` | Files and paths (`p"~/x" / "y"`), JSON, web requests and downloads |
 | `time`, `math`, `term` | Clocks and timing, maths, questions, menus and progress bars |
+| `ui` | View pieces from a `#[ ]` block: `ui.render #[ title "Hi"  button "OK" { } ]` |
 | `ai`, `rules`, `sys.state` | Ask a language model (off until you turn it on), the program's `rule`s, saved `@persist` values |
 | `rbi.rose` | [E_DX Rose](https://github.com/Edx-X11/E_DX-Rose) colours for terminal text |
 | `rbi.crate` | Pack, verify and unpack [`.rbicrate`](https://github.com/Edx-X11/rbicrate) archives |
@@ -168,8 +169,8 @@ update from `wiki/` automatically.
 
 ## Roadmap
 
-Done lately: services, fuzzing, views in windows, the `ai` module, `@persist` and grains, `select` queries, `pre(x)`
-and rules. Next up: Rebol-style dialects and capabilities. The [roadmap](https://script.etworks.xyz/roadmap.html) lists
+Done lately: services, fuzzing, views in windows, the `ai` module, `@persist` and grains, `select` queries, `pre(x)`,
+rules and Rebol-style dialects. Next up: capabilities and Nix-style environments. The [roadmap](https://script.etworks.xyz/roadmap.html) lists
 everything and what works today.
 
 ## Licence

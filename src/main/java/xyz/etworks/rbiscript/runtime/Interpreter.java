@@ -374,6 +374,10 @@ public final class Interpreter {
                 rules.add(this, r, env);
                 return null;
             }
+            case Dialect d -> {
+                env.define(d.name(), new RDialect(d, env), false);
+                return null;
+            }
             case Service sv -> {
                 // as a service (rbis --service Name file.rbis), only that service's code runs; run directly, each
                 // service runs where it's written, so it can be tried in the foreground
@@ -627,6 +631,12 @@ public final class Interpreter {
             }
             case TableComprehension c -> {
                 return tableComprehension(c, env);
+            }
+            case QuotedBlock qb -> {
+                return quoted(qb, env);
+            }
+            case WordLit w -> {
+                return Sym.of(w.name());
             }
             case Query q -> {
                 return Queries.run(this, q, env);
@@ -922,6 +932,38 @@ public final class Interpreter {
             default -> throw RbisException.type("Can't assign to that.");
         }
         return value;
+    }
+
+    /** A dialect that ships with rbis, written in RBIScript (src/main/resources/rbis/file). Loaded the first time. */
+    public RDialect builtinDialect(String file, String name, String shown) {
+        String key = "dialect:" + name;
+        if (extras.get(key) instanceof RDialect d) return d;
+        String text;
+        try (var s = Interpreter.class.getResourceAsStream("/rbis/" + file)) {
+            if (s == null) throw RbisException.of("ImportError", "The built-in dialect " + file + " is missing from rbis.jar.");
+            text = new String(s.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw RbisException.of("ImportError", "Can't read the built-in dialect " + file + ": " + e.getMessage());
+        }
+        Source src = new Source(file, null, text);
+        Env modEnv = new Env(globals);
+        runIn(Parser.parse(src), modEnv, "<built-in " + file + ">", src);
+        RDialect d = (RDialect) modEnv.find(name).value;
+        d.shown = shown;
+        extras.put(key, d);
+        return d;
+    }
+
+    private RBlock quoted(QuotedBlock qb, Env env) {
+        List<Object> items = new ArrayList<>(qb.items().size());
+        for (Node item : qb.items()) {
+            items.add(switch (item) {
+                case WordLit w -> Sym.of(w.name());
+                case QuotedBlock inner -> quoted(inner, env);
+                default -> eval(item, env);
+            });
+        }
+        return new RBlock(items, qb.lines(), qb.cols(), source());
     }
 
     public void setVariable(String name, Object value, Env env) {

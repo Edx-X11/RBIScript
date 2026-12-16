@@ -25,7 +25,7 @@ import java.util.Set;
 public final class Lexer {
 
     private static final String[] OPS = {
-            "..<", "...", "**=", "|>", "..", "=>", "->", "==", "!=", "<=", ">=", "&&", "||", "??", "?.", "+=", "-=", "*=",
+            "#[", "..<", "...", "**=", "|>", "..", "=>", "->", "==", "!=", "<=", ">=", "&&", "||", "??", "?.", "+=", "-=", "*=",
             "/=", "%=", "<-", "<<", ">>", "**", "+", "-", "*", "/", "%", "=", "<", ">", "!", "&", "|", "^", "~", "?", ":",
             ".", ",", ";", "(", ")", "[", "]", "{", "}", "@"
     };
@@ -375,7 +375,8 @@ public final class Lexer {
                 for (int k = 0; k < o.length(); k++) advance();
                 switch (o) {
                     case "(" -> brackets.push('(');
-                    case "[" -> brackets.push('[');
+                    case "#[" -> brackets.push('#'); // a quoted block keeps its lines
+                    case "[" -> brackets.push(!brackets.isEmpty() && brackets.peek() == '#' ? '#' : '[');
                     case "{" -> brackets.push('{');
                     case ")", "]", "}" -> {
                         if (!brackets.isEmpty()) brackets.pop();
@@ -412,7 +413,7 @@ public final class Lexer {
     // ------------------------------------------------------------------------------------------------ helpers
 
     private void newline() {
-        if (!brackets.isEmpty() && brackets.peek() != '{') return;
+        if (!brackets.isEmpty() && brackets.peek() != '{' && brackets.peek() != '#') return;
         if (out.isEmpty()) return;
         Token last = out.get(out.size() - 1);
         if (last.kind() == Kind.NEWLINE) return;

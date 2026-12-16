@@ -1,0 +1,15 @@
+// ui.build #[ ... ] and ui.render #[ ... ]: view pieces from a few words. It ships with rbis and is written in
+// RBIScript itself, as a dialect.
+
+dialect UiDialect {
+    title (text: String) => Text(text).bold()
+    text (text: String) (colour: Word)? => colour == nil ? Text(text) : Text(text).color(colour)
+    button (label: String) (action: Code) => Button(label, action)
+    toggle (label: String) (on: Bool) (action: Code)? => Toggle(label, on, action: action)
+    progress (value: Number) of? (total: Number)? => ProgressBar(value, total: total ?? 1.0)
+    row (body: Block) => HStack(...run(body))
+    column (body: Block) => VStack(...run(body))
+    divider => Divider()
+    spacer => Spacer()
+    on end => VStack(...results)
+}

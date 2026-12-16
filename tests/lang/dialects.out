@@ -1,0 +1,18 @@
+#[allow 22 from lan allow 80 443 "office" {...} [nested words] -5 2 sec sym "str" true null > =]
+18 2 [:allow, :from, :lan, :sym, :>, :=] 22 office [:allow, 22, :from, :lan]
+true 2 false true
+:x true
+:y true
+[22, 80, 443, -5]
+hi
+#[] 0
+[{ports: [22], zone: :lan}, {ports: [80, 443], zone: :any}, "group games", {ports: [27015, 27016], zone: :any}, :deny_all]
+[{ports: [1, 2, 3], zone: :any}, {ports: [4], zone: :lan}, :deny_all]
+["allow (ports: Int...) from? (zone: Word)?", "deny all", "group (name: Word) (body: Block)"] Firewall true
+Firewall can't read "allow from lan". Closest phrase: allow (ports: Int...) from? (zone: Word)?, which wanted one or more of an Int for ports but found the word from.
+Firewall can't read "open 22". No phrase starts with the word open.
+Firewall reads a block, like Firewall #[ ... ], not String.
+--- recipe
+{count: 2, steps: 1, lines: ["2 cups of flour", "bake 20 minutes"]}
+["temp above 30", "hp below -5", "a b c"]
+["x"]

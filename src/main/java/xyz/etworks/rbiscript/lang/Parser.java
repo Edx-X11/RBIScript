@@ -24,6 +24,8 @@ public final class Parser {
     private int p;
     /** In if/while/for/match headers a '{' starts the block, never a struct literal or trailing block. */
     private boolean noBlock;
+    /** Inside #[ ... ]: a #[ after a value starts a nested block there, not a call. */
+    private int quotedDepth;
     /** While reading the delay of {@code after d => x}, {@code d =>} is not a lambda. */
     private boolean noArrowLambda;
     /** How many {@code _} placeholders have been read: a call argument with one becomes a lambda ({@code where(_.ok)}). */
@@ -99,6 +101,9 @@ public final class Parser {
                 }
                 case "supervisor" -> {
                     if (peek(1).kind() == Kind.IDENT) return supervisorDecl();
+                }
+                case "dialect" -> {
+                    if (peek(1).kind() == Kind.IDENT && (peek(2).isOp("{") || peek(2).kind() == Kind.NEWLINE)) return dialectDecl();
                 }
                 case "rule" -> {
                     if (peek(1).kind() == Kind.STRING || peek(1).kind() == Kind.RAW_STRING) return ruleDecl();
@@ -854,6 +859,171 @@ public final class Parser {
         }
     }
 
+    // ---------------------------------------------------------------------------------------------- dialects
+
+    /** {@code #[ ... ]}, after its opening {@code #[} (or a nested {@code [}). */
+    private QuotedBlock quotedBlock(Pos at) {
+        List<Node> items = new ArrayList<>();
+        List<Integer> lines = new ArrayList<>();
+        List<Integer> cols = new ArrayList<>();
+        quotedDepth++;
+        boolean saveBlock = noBlock;
+        noBlock = true;
+        try {
+            while (true) {
+                Token x = peek();
+                if (x.kind() == Kind.NEWLINE || x.isOp(";") || x.isOp(",")) {
+                    next();
+                    continue;
+                }
+                if (x.isOp("]")) {
+                    next();
+                    return new QuotedBlock(at, items, lines, cols);
+                }
+                if (x.kind() == Kind.EOF) {
+                    throw err(x, "This #[ block is never closed.", "Close it with ] (it opened on line " + at.line() + ").");
+                }
+                int line = x.line();
+                Node item;
+                if (x.isOp("[") || x.isOp("#[")) {
+                    next();
+                    item = quotedBlock(pos(x));
+                } else if (x.isOp("(")) {
+                    next();
+                    skipNewlines();
+                    boolean save = noBlock;
+                    noBlock = false;
+                    item = expr();
+                    noBlock = save;
+                    skipNewlines();
+                    expectOp(")");
+                } else if (x.isOp("{")) {
+                    item = lambdaBlock(x); // { ... } or { |on| ... }: code to run later
+                } else if (x.isOp("-") && (peek(1).kind() == Kind.INT || peek(1).kind() == Kind.FLOAT
+                        || peek(1).kind() == Kind.DECIMAL) && !peek(1).spaceBefore()) {
+                    item = unary(); // -5, -2.5.sec
+                } else if (x.kind() == Kind.IDENT) {
+                    next();
+                    item = switch (x.text()) {
+                        case "true" -> new Lit(pos(x), Boolean.TRUE);
+                        case "false" -> new Lit(pos(x), Boolean.FALSE);
+                        case "null", "nil" -> new Lit(pos(x), null);
+                        default -> new WordLit(pos(x), x.text());
+                    };
+                    if (peek().isOp(".") && !peek().spaceBefore()) {
+                        throw err(peek(), "Inside #[ ], " + x.text() + " is just a word, so it has no fields.",
+                                "To use a variable's value, put it in brackets: (" + x.text() + "." + peek(1).text() + ")");
+                    }
+                } else if (x.kind() == Kind.OP) {
+                    if (x.isOp(")") || x.isOp("}")) throw err(x, "This " + x.text() + " doesn't close anything in the #[ ] block.", null);
+                    next();
+                    item = new WordLit(pos(x), x.text()); // > = + and friends are words too
+                } else {
+                    item = postfix(); // numbers (5.sec), strings ("{name}"), paths, :symbols, `commands`
+                }
+                items.add(item);
+                lines.add(line);
+                cols.add(x.col());
+            }
+        } finally {
+            quotedDepth--;
+            noBlock = saveBlock;
+        }
+    }
+
+    private Node dialectDecl() {
+        Token k = next();
+        String name = ident("the dialect's name");
+        skipNewlines();
+        Token open = expectOp("{");
+        List<Node> members = new ArrayList<>();
+        List<Phrase> phrases = new ArrayList<>();
+        Node onStart = null, onEnd = null;
+        skipSeparators();
+        while (!peek().isOp("}")) {
+            Token x = peek();
+            if (x.kind() == Kind.EOF) throw err(open, "This { is never closed.", null);
+            if (x.isWord("let") || x.isWord("var") || x.isWord("const")) {
+                members.add(varDecl(List.of(), null));
+            } else if (x.isWord("fn") && peek(1).kind() == Kind.IDENT) {
+                members.add(fnDecl(List.of(), null, false));
+            } else if (x.isWord("on") && (peek(1).isWord("start") || peek(1).isWord("end"))
+                    && (peek(2).isOp("=>") || peek(2).isOp("{"))) {
+                next();
+                boolean start = next().isWord("start");
+                Node body = phraseBody(x);
+                if (start) onStart = body;
+                else onEnd = body;
+            } else {
+                phrases.add(phrase());
+            }
+            skipSeparators();
+        }
+        next();
+        if (phrases.isEmpty()) {
+            throw err(k, "The dialect " + name + " has no phrases, so no block could fit it.",
+                    "Add one, like: greet (who: Word) => print(\"hello\", who)");
+        }
+        return new Dialect(pos(k), name, members, phrases, onStart, onEnd);
+    }
+
+    private Phrase phrase() {
+        Token first = peek();
+        List<PhrasePart> parts = new ArrayList<>();
+        while (!peek().isOp("=>") && !peek().isOp("{")) {
+            Token x = next();
+            if (x.kind() == Kind.NEWLINE || x.kind() == Kind.EOF || x.isOp("}")) {
+                throw err(x, "A phrase needs => and what it does, like: allow (port: Int) => ports.push(port)", null);
+            }
+            if (x.isOp("(")) {
+                String slot = ident("the slot's name");
+                TypeRef type = null;
+                if (peek().isOp(":")) {
+                    next();
+                    type = type();
+                }
+                boolean many = false;
+                if (peek().isOp("...")) {
+                    next();
+                    many = true;
+                }
+                expectOp(")");
+                parts.add(new PhrasePart(null, slot, type, optionalMark(), many));
+            } else if (x.kind() == Kind.IDENT || x.kind() == Kind.STRING || x.kind() == Kind.RAW_STRING || x.kind() == Kind.OP) {
+                if (x.isOp(")") || x.isOp("[") || x.isOp("]")) throw err(x, "Unexpected " + x.describe() + " in this phrase.", null);
+                parts.add(new PhrasePart(x.text(), null, null, optionalMark(), false));
+            } else {
+                throw err(x, "A phrase is made of words and (slot: Type)s, not " + x.describe() + ".",
+                        "Put a word in quotes to match it exactly: \"to\"");
+            }
+        }
+        if (parts.isEmpty()) throw err(first, "This phrase has no words.", null);
+        if (parts.get(0).optional()) throw err(first, "A phrase can't start with an optional part.", null);
+        return new Phrase(pos(first), parts, phraseBody(first));
+    }
+
+    /** word? or (slot)? : the part can be left out. */
+    private boolean optionalMark() {
+        if (peek().isOp("?") && !peek().spaceBefore()) {
+            next();
+            return true;
+        }
+        return false;
+    }
+
+    private Node phraseBody(Token where) {
+        if (peek().isOp("=>")) {
+            next();
+            skipNewlines();
+            // => {count: n} is a table; => { ... } is a block
+            boolean table = peek().isOp("{") && (peek(1).kind() == Kind.IDENT || peek(1).kind() == Kind.STRING)
+                    && peek(2).isOp(":") || peek().isOp("{") && peek(1).isOp("}");
+            return peek().isOp("{") && !table ? block() : expr();
+        }
+        if (peek().isOp("{")) return block();
+        throw err(where, "Expected => or { after this phrase.", null);
+    }
+
     // ---------------------------------------------------------------------------------------------- queries
 
     private static final java.util.Set<String> QUERY_WORDS =
@@ -1390,6 +1560,9 @@ public final class Parser {
                 if (peek().isOp("{") && !noBlock && peek(1).isOp("|")) {
                     e = new Call(pos(nameTok), e, List.of(), trailingBlock(false));
                 }
+            } else if (k.isOp("#[") && quotedDepth == 0) { // net.rules #[ ... ]: call with the block
+                Token open = next();
+                e = new Call(e.pos(), e, List.of(new Arg(null, quotedBlock(pos(open)), false)), null);
             } else if (k.isOp("[") && !k.spaceBefore()) {
                 e = indexOrSlice(e, false);
             } else if (k.isOp("?") && peek(1).isOp("[") && !peek(1).spaceBefore()) {
@@ -1577,6 +1750,9 @@ public final class Parser {
 
     private Node primaryOp(Token k, Pos at) {
         switch (k.text()) {
+            case "#[" -> {
+                return quotedBlock(at);
+            }
             case "(" -> {
                 p--;
                 if (isArrowLambdaAhead()) return arrowLambda();

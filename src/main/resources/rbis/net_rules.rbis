@@ -1,0 +1,73 @@
+// net.rules #[ ... ]: firewall rules in a few words, turned into an nftables file and the matching ufw commands.
+// It ships with rbis and is written in RBIScript itself, as a dialect.
+
+let zones = {
+    lan: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fd00::/8"],
+    local: ["127.0.0.0/8", "::1/128"],
+}
+
+dialect NetRules {
+    var rules = []
+    var policy = "accept"
+    var ping = false
+
+    fn add(action: String, proto: Symbol?, ports: List, zone, range: Bool = false) {
+        let p = proto?.name ?? "tcp"
+        if p != "tcp" and p != "udp" {
+            throw ValueError("net.rules: '{p}' isn't a protocol here; use tcp or udp.")
+        }
+        for port in ports {
+            if port < 1 or port > 65535 { throw ValueError("net.rules: port {port} is outside 1 to 65535.") }
+        }
+        var from: List<String> = []
+        if zone is Symbol {
+            if zone == :any { from = [] }
+            else if zones.has(zone.name) { from = zones[zone.name] }
+            else { throw ValueError("net.rules: '{zone.name}' isn't a zone; use lan, local, any or an address in quotes.") }
+        } else if zone != nil {
+            from = [zone]
+        }
+        rules.push({action: action, proto: p, ports: ports, from: from, range: range})
+    }
+
+    allow ping => ping = true
+    allow (proto: Word)? (first: Int) .. (last: Int) from? (zone: Word | String)? => add("accept", proto, [first, last], zone, range: true)
+    allow (proto: Word)? (ports: Int...) from? (zone: Word | String)? => add("accept", proto, ports, zone)
+    deny all => policy = "drop"
+    drop all => policy = "drop"
+    deny (proto: Word)? (ports: Int...) from? (zone: Word | String)? => add("drop", proto, ports, zone)
+
+    on end => {
+        var nft = ["#!/usr/sbin/nft -f", "# made by RBIScript net.rules", "flush ruleset", "",
+                   "table inet rbis {", "    chain input {",
+                   "        type filter hook input priority 0; policy {policy};",
+                   "        ct state established,related accept", "        iif lo accept"]
+        var ufw = ["ufw --force reset", "ufw default {policy == "drop" ? "deny" : "allow"} incoming", "ufw default allow outgoing"]
+        if ping {
+            nft.push("        meta l4proto \{ icmp, ipv6-icmp \} accept")
+            ufw.push("# ufw lets ping through by default (see /etc/ufw/before.rules)")
+        }
+        for r in rules {
+            let ports = r.range ? "{r.ports[0]}-{r.ports[1]}" : r.ports.len() == 1 ? "{r.ports[0]}" : "\{ {r.ports.join(", ")} \}"
+            let v4 = r.from.filter(a => !a.contains(":"))
+            let v6 = r.from.filter(a => a.contains(":"))
+            if r.from.len() == 0 {
+                nft.push("        {r.proto} dport {ports} {r.action}")
+            } else {
+                if v4.len() > 0 { nft.push("        ip saddr \{ {v4.join(", ")} \} {r.proto} dport {ports} {r.action}") }
+                if v6.len() > 0 { nft.push("        ip6 saddr \{ {v6.join(", ")} \} {r.proto} dport {ports} {r.action}") }
+            }
+            let verb = r.action == "accept" ? "allow" : "deny"
+            let uports = r.range ? "{r.ports[0]}:{r.ports[1]}" : r.ports.join(",")
+            if r.from.len() == 0 {
+                ufw.push("ufw {verb} {uports}/{r.proto}")
+            } else {
+                for a in r.from { ufw.push("ufw {verb} proto {r.proto} from {a} to any port {uports}") }
+            }
+        }
+        nft.push("    }")
+        nft.push("}")
+        ufw.push("ufw enable")
+        return {policy: policy, ping: ping, rules: rules, nft: nft.join("\n") + "\n", ufw: ufw}
+    }
+}

@@ -1,0 +1,63 @@
+// Quoted blocks and dialects (from Rebol).
+let zone = "office"
+let b = #[
+    allow 22 from lan
+    allow 80 443 (zone) {print("hi")} [nested words] -5 2.sec :sym "str" true nil > =
+]
+print(b)
+print(b.len(), b.rows().len(), b.words(), b[1], b[7], b.rows()[0])
+print(b[9] is Block, b[9].len(), b == #[allow 22 from lan allow 80 443 "office"] , #[a b] == #[a b])
+for w in #[x y] { print(w, w is Symbol) }
+print(select w from w in b where w is Int)
+let code = b[8]
+code()
+print(#[], #[].len())
+
+dialect Firewall {
+    var rules = []
+    allow (ports: Int...) from? (zone: Word)? => rules.push({ports: ports, zone: zone ?? :any})
+    deny all => rules.push(:deny_all)
+    group (name: Word) (body: Block) => { rules.push("group {name.name}"); run(body) }
+    on end => rules
+}
+
+print(Firewall #[
+    allow 22 from lan
+    allow 80 443
+    group games [
+        allow 27015 27016
+    ]
+    deny all
+])
+print(Firewall #[allow 1 2 3 allow 4 from lan deny all])     // phrases can share a line
+print(Firewall.phrases(), Firewall.name, Firewall is Dialect)
+try {
+    Firewall #[
+        allow 22
+        allow from lan
+    ]
+} catch (DialectError e) { print(e.message) }
+try { Firewall #[ open 22 ] } catch (DialectError e) { print(e.message) }
+try { Firewall("allow 22") } catch (TypeError e) { print(e.message) }
+
+dialect Recipe {
+    var steps = 0
+    on start => print("--- recipe")
+    (n: Int) (unit: Word) (what: String) => "{n} {unit.name} of {what}"
+    bake for (t: Number) (u: Word) => { steps += 1; return "bake {t} {u.name}" }
+    note (text: String) => nil                        // nil results are left out
+    on end => {count: results.len(), steps: steps, lines: results}
+}
+print(Recipe #[
+    2 cups "flour"
+    note "sift it"
+    bake for 20 minutes
+])
+
+dialect Compare {
+    when (a: Word) > (n: Number) => "{a.name} above {n}"
+    when (a: Word) < (n: Number) => "{a.name} below {n}"
+    say (words: String...) => words.join(" ")
+}
+print(Compare #[when temp > 30 when hp < -5 say "a" "b" "c"])
+print(Compare.read(#[say "x"]))
