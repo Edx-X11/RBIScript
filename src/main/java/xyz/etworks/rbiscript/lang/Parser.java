@@ -94,7 +94,7 @@ public final class Parser {
                 case "fn" -> {
                     if (peek(1).kind() == Kind.IDENT) return fnDecl(decorators, vis, isStatic);
                 }
-                case "class", "struct", "behavior", "view", "script" -> {
+                case "class", "struct", "behavior", "view", "script", "grain" -> {
                     if (peek(1).kind() == Kind.IDENT) return classDecl(decorators);
                 }
                 case "supervisor" -> {

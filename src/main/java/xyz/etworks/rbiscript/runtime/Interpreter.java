@@ -49,6 +49,10 @@ public final class Interpreter {
     /** bench "name" { } blocks (for rbis test --bench). */
     public final List<RFunction> benches = new ArrayList<>();
     public final List<RFunction> fuzzes = new ArrayList<>();
+    /** Functions marked @tool, which ai.ask(..., tools: :all) offers to the model. */
+    public final List<RFunction> toolFunctions = new ArrayList<>();
+    /** Per-run state that library modules keep (ai settings, persisted values...). */
+    public final Map<String, Object> extras = new java.util.concurrent.ConcurrentHashMap<>();
 
     static boolean isIdentifier(String s) {
         return s.matches("[A-Za-z_][A-Za-z0-9_]*");
@@ -62,6 +66,8 @@ public final class Interpreter {
     public volatile String runningService;
     /** Whether a service block ran (so --service with a wrong name can say so). */
     public boolean serviceRan;
+    /** The script's top-level scope (for sys.state snapshots). */
+    public Env mainEnv;
     public final Events events = new Events(this);
     private ScheduledExecutorService scheduler;
     public Source mainSource;
@@ -126,6 +132,7 @@ public final class Interpreter {
         mainSource = src;
         Block program = Parser.parse(src);
         Env env = new Env(globals);
+        mainEnv = env;
         Object last = runIn(program, env, "<main>", src);
         Binding main = env.vars.get("main");
         if (main != null && main.value instanceof RFunction f) {
@@ -260,6 +267,7 @@ public final class Interpreter {
                     benches.add(fn);
                     if (!isIdentifier(d.name())) return null;
                 }
+                if (fn.hasDecorator("tool")) toolFunctions.add(fn);
                 if (fn.hasDecorator("fuzz")) {
                     fuzzes.add(fn);
                     if (!isIdentifier(d.name())) return null;
@@ -911,6 +919,7 @@ public final class Interpreter {
             }
             if (b.sysfs != null) Bindings.writeSysfs(b, value);
             b.value = value;
+            if (b.persist != null) b.persist.changed();
             if (b.hook != null) runHook(b.hookParam, b.hook, b.hookEnv, value, null);
             return;
         }
@@ -1078,6 +1087,11 @@ public final class Interpreter {
     /** Calls a script function: binds arguments to parameters, checks types, runs defers. */
     public Object callFunction(RFunction f, CallArgs a) {
         Gil.checkpoint();
+        if (f.self != null && f.self.cls.kind.equals("grain")) return Grains.call(this, f, a, () -> callPlain(f, a));
+        return callPlain(f, a);
+    }
+
+    private Object callPlain(RFunction f, CallArgs a) {
         Env env = new Env(f.closure, f.self, f.owner != null ? f.owner : null);
         if (f.self != null) env.define("self", f.self, false);
         else if (f.tableSelf != null) env.define("self", f.tableSelf, false);
@@ -1203,6 +1217,14 @@ public final class Interpreter {
 
     /** Makes an object: fields get their starting values, named arguments fill fields, then init runs. */
     public Object instantiate(RClass cls, CallArgs a) {
+        if (cls.kind.equals("grain")) {
+            throw RbisException.of("TypeError", cls.name + " is a grain, so there's one per id: use " + cls.name + ".get(id).").error
+                    .hint(cls.name + ".get(\"maddie\") gives the same " + cls.name + " every time for that id.").raise();
+        }
+        return instantiate(cls, a, true);
+    }
+
+    Object instantiate(RClass cls, CallArgs a, boolean grainOk) {
         if (cls.kind.equals("interface")) throw RbisException.type("Can't make an object of interface " + cls.name + ".");
         RObject obj = new RObject(cls);
         Env fieldEnv = new Env(cls.env, obj, cls);
@@ -1505,5 +1527,27 @@ public final class Interpreter {
 
     public void shutdown() {
         if (scheduler != null) scheduler.shutdownNow();
+        if (extras.containsKey("grains")) {
+            try {
+                Grains.saveAll(this);
+            } catch (RbisException e) {
+                err.println(colour("#ec7a98", e.error.message));
+            }
+        }
+        if (state != null) {
+            try {
+                state.save(); // @persist values changed inside lists and tables are kept too
+            } catch (RbisException e) {
+                err.println(colour("#ec7a98", e.error.message));
+            }
+        }
+    }
+
+    private State state;
+
+    /** This script's saved values (@persist and sys.state). */
+    public synchronized State state() {
+        if (state == null) state = new State(this);
+        return state;
     }
 }

@@ -71,6 +71,10 @@ public final class Methods {
             case RClass c -> {
                 RFunction st = c.staticMethod(name);
                 if (st != null) return st;
+                if (c.kind.equals("grain")) {
+                    Object g = Grains.member(in, c, name);
+                    if (g != NONE) return g;
+                }
                 return switch (name) {
                     case "name" -> c.name;
                     case "instance" -> c.instance;

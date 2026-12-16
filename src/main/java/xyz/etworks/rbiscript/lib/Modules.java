@@ -47,7 +47,7 @@ public final class Modules {
         RModule term = term(in);
         RModule events = events(in);
         RModule net = net(in);
-        sys.val("net", net).val("events", events).val("services", services(in));
+        sys.val("net", net).val("events", events).val("services", services(in)).val("state", state(in));
         RModule rose = RbiLib.rose(in);
         RModule crate = RbiLib.crate(in);
         RModule weather = RbiLib.weather(in);
@@ -75,6 +75,7 @@ public final class Modules {
         std.put("baafetch", baafetch);
         std.put("events", events);
         std.put("net", net);
+        std.put("ai", Ai.module(in)); // off until a script turns it on (see Ai)
 
         Env g = in.globals;
         for (var e : std.entrySet()) g.define(e.getKey(), e.getValue(), false);
@@ -252,6 +253,28 @@ public final class Modules {
      * each service's settings; render(file, for: :linux) gives the files, by path. home: and command: make the
      * output the same on every machine (for tests and docs).
      */
+    /** sys.state: the values a script keeps between runs (@persist), and snapshots of all its vars. */
+    static RModule state(Interpreter in) {
+        RModule m = new RModule("state", "values a script keeps between runs");
+        m.fn("path", a -> new RPath(in.state().file()));
+        m.fn("save", a -> {
+            in.state().save();
+            return new RPath(in.state().file());
+        });
+        m.fn("forget", a -> in.state().forget(a.size() > 0 ? Values.str(a.get(0)) : null));
+        m.fn("clear", a -> in.state().forget(null));
+        m.fn("snapshot", a -> {
+            Path f = a.size() > 0 ? Fs.path(in, a.get(0)) : in.state().file().resolveSibling(in.state().file().getFileName().toString().replace(".json", "-snapshot.json"));
+            in.state().snapshot(f);
+            return new RPath(f);
+        });
+        m.fn("restore", a -> {
+            Path f = a.size() > 0 ? Fs.path(in, a.get(0)) : in.state().file().resolveSibling(in.state().file().getFileName().toString().replace(".json", "-snapshot.json"));
+            return in.state().restore(f);
+        });
+        return m;
+    }
+
     static RModule services(Interpreter in) {
         RModule m = new RModule("services", "a script's service blocks as real services");
         m.fn("read", a -> {

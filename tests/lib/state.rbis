@@ -1,0 +1,26 @@
+// @persist values and sys.state snapshots.
+struct Best { name: String, score: Int }
+let dir = fs.temp(dir: true)
+let file = dir / "counter.json"
+fs.write(file, "{\"visits\": 41, \"names\": [\"a\"], \"best\": {\"name\": \"RedBaa\", \"score\": 9}, \"limit\": \"not a number\"}")
+
+@persist(file: file) var visits = 0
+@persist(file: file) var names: List<String> = []
+@persist(file: file) var best: Best? = null
+@persist(file: file) var limit: Int = 5       // its saved value doesn't fit any more, so it starts at 5
+@persist(file: file) var fresh = "new"
+print(visits, names, best, typeof(best), limit, fresh)
+
+visits += 1
+names.push("b")                               // changed inside the list: saved by save() or when the script ends
+sys.state.save()
+let back = json.parse(fs.read(file))
+print(back.visits, back.names, back.best, back.limit, back.fresh)
+
+var mood = "calm"
+var counts = {sheep: 3}
+let snap = sys.state.snapshot(dir / "snap.json")
+mood = "busy"
+counts.sheep = 99
+let restored = sys.state.restore(snap)
+print(restored.contains("mood"), restored.contains("counts"), mood, counts)
