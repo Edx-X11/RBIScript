@@ -36,6 +36,7 @@ public final class Main {
               rbis doctor                check that Java, PATH, packages and the rest are set up
               rbis build FILE            compile a bare-metal program (a kernel) to machine code; --help for more
               rbis check FILE...         check files for mistakes without running them
+              rbis fmt [PATH...]         lay files out the one RBIScript way; --check to only report, --diff to show
               rbis test [PATH...]        run tests: test blocks, @test functions and .out/.err files
               rbis ast FILE              show how a file is read (for debugging the language)
               rbis version               show the version
@@ -160,6 +161,9 @@ public final class Main {
             }
             case "service", "services" -> {
                 return new xyz.etworks.rbiscript.lib.ServiceCli(out, err, color).run(rest.subList(1, rest.size()));
+            }
+            case "fmt", "format" -> {
+                return fmt(rest.subList(1, rest.size()), out, err, color);
             }
             case "check" -> {
                 return check(rest.subList(1, rest.size()), out, err, color);
@@ -293,6 +297,90 @@ public final class Main {
             }
         }
         return StandardCharsets.UTF_8;
+    }
+
+    /** rbis fmt [--check] [--diff] [PATH...]: every .rbis file under each path (the current folder if none). */
+    private static int fmt(List<String> args, PrintStream out, PrintStream err, boolean color) {
+        boolean checkOnly = false, diff = false;
+        List<Path> roots = new java.util.ArrayList<>();
+        for (String a : args) {
+            switch (a) {
+                case "--check" -> checkOnly = true;
+                case "--diff" -> { diff = true; checkOnly = true; }
+                case "-h", "--help" -> {
+                    out.print("""
+                            rbis fmt [--check] [--diff] [PATH...]
+
+                            Lays out .rbis files the one RBIScript way: four spaces for each level of braces, a closing
+                            brace under the line that opened it, one more level for a line that carries on an expression,
+                            no spaces at line ends, tidy blank lines. Strings, shell lines and block comments stay as they
+                            are, and the file's tokens are checked to be the same before anything is written.
+
+                              PATH       a file, or a folder to do every .rbis file in (default: this folder)
+                              --check    change nothing; list the files that would change, exit 1 if any would
+                              --diff     change nothing; show what would change
+                            """);
+                    return 0;
+                }
+                default -> {
+                    if (a.startsWith("-")) {
+                        err.println("rbis fmt: unknown option " + a + " (try rbis fmt --help)");
+                        return 2;
+                    }
+                    roots.add(Path.of(a));
+                }
+            }
+        }
+        if (roots.isEmpty()) roots.add(Path.of("."));
+        Interpreter in = new Interpreter(out, err, color);
+        List<Path> files = new java.util.ArrayList<>();
+        for (Path r : roots) {
+            if (Files.isDirectory(r)) {
+                try (var walk = Files.walk(r)) {
+                    walk.filter(p -> p.toString().endsWith(".rbis") && Files.isRegularFile(p))
+                        .filter(p -> { for (Path part : r.relativize(p)) { String s = part.toString(); if (s.startsWith(".") && s.length() > 1 || s.equals("target") || s.equals("node_modules")) return false; } return true; })
+                        .sorted().forEach(files::add);
+                } catch (IOException e) {
+                    err.println("rbis fmt: can't read " + r + ": " + e.getMessage());
+                    return 1;
+                }
+            } else if (Files.isRegularFile(r)) {
+                files.add(r);
+            } else {
+                err.println("rbis fmt: there's no " + r);
+                return 1;
+            }
+        }
+        int changed = 0, problems = 0;
+        for (Path f : files) {
+            try {
+                String before = Files.readString(f, StandardCharsets.UTF_8);
+                Formatter.Result r = Formatter.format(f.getFileName().toString(), before);
+                if (!r.ok()) {
+                    problems++;
+                    err.println(in.colour("#ec7a98", "✗ ") + f + ": " + r.problem());
+                    continue;
+                }
+                if (r.text().equals(before)) continue;
+                changed++;
+                if (diff) {
+                    out.print(Formatter.diff(f.toString(), before, r.text()));
+                } else if (checkOnly) {
+                    out.println(in.colour("#f3c1c9", "• ") + f + " would change");
+                } else {
+                    Files.writeString(f, r.text(), StandardCharsets.UTF_8);
+                    out.println(in.colour("#8fd6a5", "✓ ") + f);
+                }
+            } catch (IOException e) {
+                problems++;
+                err.println("rbis fmt: can't read or write " + f + ": " + e.getMessage());
+            }
+        }
+        String summary = files.size() + (files.size() == 1 ? " file" : " files") + ", " + changed
+                + (checkOnly ? " would change" : " changed") + (problems > 0 ? ", " + problems + " couldn't be read" : "");
+        out.println(summary);
+        if (problems > 0) return 1;
+        return checkOnly && changed > 0 ? 1 : 0;
     }
 
     private static int check(List<String> files, PrintStream out, PrintStream err, boolean color) {

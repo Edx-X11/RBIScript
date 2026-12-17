@@ -114,7 +114,15 @@ sheep = [s for s in symbols if s['name'] == 'Sheep'][0]
 check('outline nests members', sorted(c['name'] for c in sheep['children']) == ['init', 'name', 'speak'])
 check('a field ends on its own line', [c for c in sheep['children'] if c['name'] == 'name'][0]['range']['end']['line'] == 10)
 
-notify('textDocument/didChange', {'textDocument': {'uri': uri, 'version': 4}, 'contentChanges': [{'text': text + 'let broken = (1 +\n'}]})
+check('offers Format Document', init['capabilities'].get('documentFormattingProvider') is True)
+messy = 'fn f() {\n\tif true {\nprint(1)   \n  }\n}\n'
+notify('textDocument/didChange', {'textDocument': {'uri': uri, 'version': 4}, 'contentChanges': [{'text': messy}]})
+edits = request('textDocument/formatting', {'textDocument': {'uri': uri}, 'options': {'tabSize': 4, 'insertSpaces': True}})
+check('Format Document lays the file out', len(edits) == 1 and edits[0]['newText'] == 'fn f() {\n    if true {\n        print(1)\n    }\n}\n')
+notify('textDocument/didChange', {'textDocument': {'uri': uri, 'version': 5}, 'contentChanges': [{'text': edits[0]['newText']}]})
+check('a tidy file needs no edits', request('textDocument/formatting', {'textDocument': {'uri': uri}, 'options': {}}) == [])
+
+notify('textDocument/didChange', {'textDocument': {'uri': uri, 'version': 6}, 'contentChanges': [{'text': text + 'let broken = (1 +\n'}]})
 request('textDocument/hover', at('greet', 0))
 check('a syntax error becomes a diagnostic', any(len(d) == 1 and 'Expected' in d[0]['message'] for d in diagnostics))
 check('a clean file has no diagnostics', diagnostics and diagnostics[0] == [])

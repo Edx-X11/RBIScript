@@ -3,6 +3,14 @@
 Releases are numbered `<series>.<build>`; the series is `revision` in `pom.xml`. Every release is on the
 [releases page](https://github.com/Edx-X11/RBIScript/releases).
 
+## 0.14
+
+- **`rbis fmt`**: lays files out the one RBIScript way (four spaces per level, closing brackets under their opening
+  line, carried-on lines one level in, tidy blank lines), never touching strings, shell lines or block comments.
+  It checks the result has the same tokens before writing anything. `--check` for CI, `--diff` to look first.
+- **Format Document** in editors, through the language server.
+- The examples are formatted, and CI keeps them that way.
+
 ## 0.13
 
 - **`rbis build`: RBIScript with no operating system.** The systems part of the language compiles to x86-64

@@ -118,6 +118,9 @@ public final class LanguageServer {
             case "textDocument/documentSymbol" -> {
                 return symbols(p);
             }
+            case "textDocument/formatting" -> {
+                return formatting(p);
+            }
             default -> {
                 return null; // notifications we don't need, and requests we don't support
             }
@@ -133,6 +136,7 @@ public final class LanguageServer {
         caps.put("hoverProvider", true);
         caps.put("definitionProvider", true);
         caps.put("documentSymbolProvider", true);
+        caps.put("documentFormattingProvider", true);
         RTable info = new RTable();
         info.put("name", "rbis");
         info.put("version", Version.VERSION);
@@ -365,6 +369,21 @@ public final class LanguageServer {
 
     private static boolean isWord(char c) {
         return Character.isLetterOrDigit(c) || c == '_';
+    }
+
+    /** Format Document in an editor: rbis fmt's layout, as one edit over the whole text (none if it's already tidy). */
+    private Object formatting(RTable p) {
+        String uri = uri(p);
+        String text = docs.getOrDefault(uri, "");
+        xyz.etworks.rbiscript.Formatter.Result r = xyz.etworks.rbiscript.Formatter.format(uri.substring(uri.lastIndexOf('/') + 1), text);
+        List<Object> edits = new ArrayList<>();
+        if (!r.ok() || r.text().equals(text)) return edits;
+        int lines = text.split("\n", -1).length;
+        RTable edit = new RTable();
+        edit.put("range", range(0, 0, lines, 0));
+        edit.put("newText", r.text());
+        edits.add(edit);
+        return edits;
     }
 
     private static RTable range(int l1, int c1, int l2, int c2) {

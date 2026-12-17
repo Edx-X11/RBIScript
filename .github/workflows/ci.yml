@@ -66,6 +66,9 @@ jobs:
       - name: Check rbis new, explain and doctor
         if: runner.os == 'Linux'
         run: sh tests/tools/run.sh target/rbis.jar
+      - name: rbis fmt
+        if: runner.os == 'Linux'
+        run: sh tests/fmt/run.sh target/rbis.jar
       - name: Run real x86-64 assembly with asm!
         if: runner.os == 'Linux'
         run: sh tests/asm/run.sh target/rbis.jar
