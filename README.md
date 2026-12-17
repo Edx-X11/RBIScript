@@ -79,7 +79,7 @@ Every download is checked against the release's SHA-256 sums. Or grab `rbis.jar`
 [Releases](https://github.com/Edx-X11/RBIScript/releases) and run `java -jar rbis.jar`.
 
 Then: `rbis hello.rbis` runs a script, `rbis` opens the interactive prompt, `rbis check` finds mistakes without
-running anything and `rbis test` runs your tests. Full guide: **[Getting started](https://script.etworks.xyz/getting-started.html)**.
+running anything, `rbis fmt` lays your files out tidily and `rbis test` runs your tests. Full guide: **[Getting started](https://script.etworks.xyz/getting-started.html)**.
 
 ## A taste of the language
 

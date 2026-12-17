@@ -23,12 +23,40 @@ Options go before the file or command; everything after the file name is the scr
 | `rbis doctor` | Check the setup: Java, rbis on PATH, the package manager, the editor, `asm!`, kernel hooks, the `@persist` store |
 | `rbis build FILE [OPTIONS]` | Compile a bare-metal program (a kernel) to machine code, with no operating system underneath (see below) |
 | `rbis check FILE...` | Read files and report mistakes without running anything (exit code 1 if any) |
+| `rbis fmt [PATH...]` | Lay out files the one RBIScript way (see below); with no path, every `.rbis` under the current folder. `--check` changes nothing and exits 1 if anything would change; `--diff` shows what would |
 | `rbis test [PATH...]` | Run tests (see below); with no path, everything under the current folder |
 | `rbis service ...` | Turn `service` blocks into real services (see below) |
 | `rbis lsp` | The language server, for editors (it talks over standard input and output) |
 | `rbis ast FILE` | Show how a file is read, as a tree (for debugging the language itself) |
 | `rbis version` | Version, Java version and system (also `--version`, `-v`) |
 | `rbis help` | Short help (also `--help`, `-h`) |
+
+
+## rbis fmt
+
+`rbis fmt` lays files out one way, so every RBIScript file reads the same. It only moves the space at the start and
+end of lines and the blank lines between them; the code itself is never touched.
+
+- Four spaces for each level of braces and brackets. A line that opens several at once (`foo({`) counts as one
+  level, and a closing bracket lines up with the line that opened it.
+- One more level for a line that carries on an expression from the line before (`|> sum()`, `.next()`, `+ x`), and
+  for a query's `from`, `where`, `group by`, `order by` lines under its `select`.
+- No spaces at the ends of lines, no tabs in indentation, no blank line just inside braces, at most one blank line in
+  a row in a block and two at the top level, and one newline at the end. Windows line endings stay Windows line
+  endings.
+- Strings (triple-quoted ones too), `$` shell lines and `/* block comments */` keep their text exactly.
+
+Before it writes anything, `rbis fmt` reads the result again and checks it has the same tokens, in the same order, as
+the original: if not, the file is left alone and reported. A file with a mistake in it is reported and left alone too.
+
+```sh
+rbis fmt                    # every .rbis under this folder
+rbis fmt src/main.rbis      # one file
+rbis fmt --check            # in CI: exit 1 if anything isn't formatted
+rbis fmt --diff kernel/     # see what would change
+```
+
+In VS Code (or any editor using `rbis lsp`), **Format Document** does the same.
 
 ## Options
 

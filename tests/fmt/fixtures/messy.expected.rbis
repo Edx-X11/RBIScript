@@ -1,0 +1,36 @@
+// A file written in a hurry: tabs, odd indents, trailing spaces, too many blank lines.
+import "lib.rbis"
+
+
+struct Point { x: int, y: int }
+fn area(w, h) {
+    return w * h
+}
+
+fn describe(items) {
+    for item in items {
+        if item.size > 10 {
+            print("big: {item.name}")
+        } else {
+            print("small")
+        }
+    }
+
+    let total = items
+        |> map(i => i.size)
+        |> sum()
+    let names = select i.name from i in items
+        where i.size > 2
+        order by i.name
+    let text = """
+        Keep this
+          exactly as it is,   
+        please.
+        """
+    $ echo "shell lines stay"
+    /* a block
+         comment keeps
+       its own shape */
+    return [total, names,
+        text]
+}

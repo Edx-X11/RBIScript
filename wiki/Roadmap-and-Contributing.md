@@ -32,21 +32,23 @@
   and Inform-style `rule "..." when ... { }`
 - Janet-style `peg { }` grammars
 - RBI modules: rose, crate (.rbicrate v1.0), weather, baafetch
-- Tools: the prompt, `rbis check`, `rbis test` with `test`/`bench`/`fuzz` blocks, friendly errors, the language server
-  (`rbis lsp`) and the VS Code extension that uses it, the Arch `PKGBUILD`, and `rbi script` in the RBIndustries
-  Archive tool
+- Tools: the prompt, `rbis check`, `rbis fmt` (also Format Document in editors), `rbis test` with
+  `test`/`bench`/`fuzz` blocks, friendly errors, the language server (`rbis lsp`) and the VS Code extension that uses
+  it, the Arch `PKGBUILD`, and `rbi script` in the RBIndustries Archive tool
+- Kernels: `@interrupt` (the interrupt table, with every exception and IRQ reaching one function), Limine's memory map
+  and HHDM, all used by the [RBI Kernel](https://github.com/Edx-X11/RBI-OS-) for its panics, timer, keyboard, page
+  allocator and heap
 
 ## Planned
 
 Everything from E_DX's ideas list is in, and RBIScript now runs with no operating system too. Next, for kernels:
 
-- Interrupts: an IDT with friendly exception messages, then the timer and the keyboard
-- Limine's memory map and a page allocator, then more of Limine's requests (HHDM, modules, the RSDP)
+- Growable lists and strings in kernels, on a heap the kernel provides (the RBI Kernel's `kmalloc` is the first)
+- More of Limine's requests: modules (a RAM disk) and the RSDP (ACPI)
 - Our own boot path: `rbis build --target uefi` writing a `.efi` program the firmware runs directly, alongside Limine
 - `#include` stays out: declare the C functions you need with `extern` instead
 
 **Ideas for later**
-- `rbis fmt`, a formatter
 - Memory operands for `asm!` in ordinary scripts (kernels already have them), and ARM64 for Apple Silicon and
   Raspberry Pi
 - Packages: sharing RBIScript modules with checksums
