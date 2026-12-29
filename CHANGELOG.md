@@ -5,6 +5,8 @@ Releases are numbered `<series>.<build>`; the series is `revision` in `pom.xml`.
 
 ## 0.14
 
+- **Kernels, for Ring 3**: `asm!` in `rbis build` knows `ltr`, `sysretq` and `swapgs`, and `.byte` writes any
+  other instruction as its bytes. Checked against GNU as, byte for byte.
 - **`rbis fmt`**: lays files out the one RBIScript way (four spaces per level, closing brackets under their opening
   line, carried-on lines one level in, tidy blank lines), never touching strings, shell lines or block comments.
   It checks the result has the same tokens before writing anything. `--check` for CI, `--diff` to look first.

@@ -280,7 +280,8 @@ is how the RBI Kernel draws its console with its own font. A variable holding a 
 
 In `rbis build`, `asm!` takes one string, and its lines go straight into the function where it's written. There are
 no safety rules, because a kernel needs everything. That includes memory operands (`qword ptr [rax + 8]`), `push`
-and `pop`, `call`, `in` and `out`, `lidt` and `lgdt`, `iretq` and `int`. Parameters and locals live on the stack at
+and `pop`, `call`, `in` and `out`, `lidt` and `lgdt`, `iretq` and `int`, and what Ring 3 needs: `ltr ax`, `syscall`,
+`sysretq` and `swapgs`. An instruction the assembler doesn't know can be given as its bytes: `.byte 0x0f, 0x0b`. Parameters and locals live on the stack at
 `[rbp - 8]`, `[rbp - 16]` and so on, in the order they're declared, and a function returns its value in `rax`:
 
 ```rbis-bare
