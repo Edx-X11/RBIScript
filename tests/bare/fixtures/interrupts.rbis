@@ -13,6 +13,14 @@ fn on_interrupt(frame: *InterruptFrame) {
     halt()
 }
 
+// Never called: the instructions a kernel needs for Ring 3, checked against GNU as byte for byte.
+fn ring3_instructions() {
+    asm!("mov rax, 0x48; ltr ax; ltr r9w; swapgs; sysretq")
+    asm!(".byte 0x0f, 0x05; .byte 144")       // syscall and nop, given as bytes
+    asm!(".byte 0x48, 0x0f, 0xae, 0x07; pause")   // fxsave64 [rdi], then an instruction on the same line
+    return 0
+}
+
 @entry
 fn kmain() {
     print("Hello from RBIScript! Interrupt test.")

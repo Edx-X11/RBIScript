@@ -120,6 +120,25 @@ public final class BareAsm {
                 o.u8(0xCF);
             }
             case "int3" -> o.u8(0xCC);
+            case "swapgs" -> {
+                o.u8(0x0F);
+                o.u8(0x01);
+                o.u8(0xF8);
+            }
+            case "sysretq" -> { // back to 64-bit ring 3 code: rip from rcx, rflags from r11
+                o.u8(0x48);
+                o.u8(0x0F);
+                o.u8(0x07);
+            }
+            case "ltr" -> { // ltr ax: load the task register with a TSS selector
+                Asm.need(line, text, ops, 1);
+                R r = reg(ops[0]);
+                if (r == null || r.size() != 2) throw Asm.err(line, text, "ltr takes a 16-bit register holding the TSS selector: ltr ax.", null);
+                if (r.n() >= 8) o.u8(0x41);
+                o.u8(0x0F);
+                o.u8(0x00);
+                o.u8(0xD8 | (r.n() & 7));
+            }
             case "syscall" -> {
                 o.u8(0x0F);
                 o.u8(0x05);
@@ -398,7 +417,8 @@ public final class BareAsm {
                         lines.add(new String[]{String.valueOf(ln + 1), d});
                         continue;
                     }
-                    if (!d.matches("^\\.[A-Za-z_.$][A-Za-z0-9_.$]*:.*")) continue; // directives (.text, .set ...) are for other assemblers
+                    // .byte 0x0f, 0x05 writes bytes as they are; like an instruction, more may follow it after a ;
+                    if (!d.startsWith(".byte ") && !d.matches("^\\.[A-Za-z_.$][A-Za-z0-9_.$]*:.*")) continue; // directives (.text, .set ...) are for other assemblers
                 }
                 for (String part : line.split(";")) {
                     String t = part.strip();
@@ -435,6 +455,14 @@ public final class BareAsm {
                         int to = (int) (long) Asm.imm(a[0].strip());
                         int fill = a.length > 1 ? (int) (long) Asm.imm(a[1].strip()) : 0x90;
                         while (o.pos() % to != 0) o.u8(fill);
+                        continue;
+                    }
+                    if (text.startsWith(".byte ")) { // an instruction this assembler doesn't know, given as its bytes
+                        for (String part : text.substring(6).split(",")) {
+                            long v = Asm.number(line, text, part.strip());
+                            if (v < -128 || v > 255) throw Asm.err(line, text, ".byte takes numbers from 0 to 255.", null);
+                            o.u8((int) v);
+                        }
                         continue;
                     }
                     if (!one(o, line, text, names, absolute, absFixups, jumps)) Asm.one(o, line, text, written, names);
