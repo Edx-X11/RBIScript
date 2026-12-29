@@ -413,11 +413,12 @@ public final class BareAsm {
                 if (c >= 0) line = line.substring(0, c);
                 if (line.strip().startsWith(".")) {
                     String d = line.strip();
-                    if (d.startsWith(".balign ") || d.startsWith(".byte ")) { // .balign 16, 0xcc pads; .byte 0x0f, 0x05 writes bytes as they are
+                    if (d.startsWith(".balign ")) { // .balign 16, 0xcc: pad to a boundary with that byte
                         lines.add(new String[]{String.valueOf(ln + 1), d});
                         continue;
                     }
-                    if (!d.matches("^\\.[A-Za-z_.$][A-Za-z0-9_.$]*:.*")) continue; // directives (.text, .set ...) are for other assemblers
+                    // .byte 0x0f, 0x05 writes bytes as they are; like an instruction, more may follow it after a ;
+                    if (!d.startsWith(".byte ") && !d.matches("^\\.[A-Za-z_.$][A-Za-z0-9_.$]*:.*")) continue; // directives (.text, .set ...) are for other assemblers
                 }
                 for (String part : line.split(";")) {
                     String t = part.strip();
