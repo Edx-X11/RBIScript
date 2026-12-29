@@ -34,7 +34,7 @@ final class Iso {
         throw new IllegalStateException("I can't find Limine's files (limine-uefi-cd.bin) in " + tries + ". " + GET_LIMINE);
     }
 
-    static void make(Path kernel, Path image, String limineDir, String key, String cert) throws IOException {
+    static void make(Path kernel, Path image, String limineDir, String key, String cert, List<String> modules) throws IOException {
         Path lim = limine(limineDir);
         need("xorriso", "it makes the ISO image (apt install xorriso, pacman -S libisoburn, brew install xorriso)");
         Path root = Files.createTempDirectory("rbis-iso");
@@ -44,7 +44,21 @@ final class Iso {
             byte[] k = Files.readAllBytes(kernel);
             Files.write(root.resolve("boot/kernel.elf"), k);
             // The kernel is pinned by its hash: Limine refuses to start a kernel that doesn't match.
-            String conf = "timeout: 0\n\n/RBIScript\n    protocol: limine\n    path: boot():/boot/kernel.elf#" + Blake2b.hex(k) + "\n";
+            StringBuilder lines = new StringBuilder("timeout: 0\n\n/RBIScript\n    protocol: limine\n    path: boot():/boot/kernel.elf#" + Blake2b.hex(k) + "\n");
+            // Modules: files Limine loads into memory next to the kernel. Each is pinned by its hash like the kernel.
+            List<String> names = new ArrayList<>();
+            for (String m : modules) {
+                Path from = Path.of(m);
+                if (!Files.isRegularFile(from)) throw new IllegalStateException("--module " + m + ": there's no such file.");
+                String name = from.getFileName().toString();
+                if (!name.matches("[A-Za-z0-9._-]+")) throw new IllegalStateException("--module " + m + ": the file's name may only have letters, digits, dots, dashes and underscores.");
+                if (name.equals("kernel.elf") || name.equals("limine") || names.contains(name)) throw new IllegalStateException("--module " + m + ": the image already has a file called " + name + ".");
+                names.add(name);
+                byte[] bytes = Files.readAllBytes(from);
+                Files.write(root.resolve("boot").resolve(name), bytes);
+                lines.append("    module_path: boot():/boot/").append(name).append('#').append(Blake2b.hex(bytes)).append('\n');
+            }
+            String conf = lines.toString();
             byte[] confBytes = conf.getBytes(StandardCharsets.UTF_8);
             Files.write(boot.resolve("limine.conf"), confBytes);
             for (String f : List.of("limine-bios.sys", "limine-bios-cd.bin", "limine-uefi-cd.bin")) {
@@ -60,7 +74,8 @@ final class Iso {
             run(cmd, "xorriso couldn't make the image");
             Path tool = lim.resolve("limine");
             if (bios && Files.isExecutable(tool)) run(List.of(tool.toString(), "bios-install", image.toString()), "limine bios-install failed");
-            System.out.println("Made " + image + ": boots on UEFI" + (bios ? " and BIOS" : "") + (key != null ? ", signed for Secure Boot" : "") + ".");
+            System.out.println("Made " + image + ": boots on UEFI" + (bios ? " and BIOS" : "") + (key != null ? ", signed for Secure Boot" : "")
+                    + (names.isEmpty() ? "" : ", with " + (names.size() == 1 ? "the module " : "the modules ") + String.join(", ", names)) + ".");
         } finally {
             try (Stream<Path> s = Files.walk(root)) {
                 s.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());

@@ -82,7 +82,7 @@ public final class Compiler {
     static final Set<String> BUILTINS = Set.of("asm!", "outb", "outw", "outl", "inb", "inw", "inl", "hlt", "cli", "sti", "pause",
             "framebuffer", "target_is_linux", "sys_write", "font_glyphs", "ord", "print", "addr", "lidt", "lgdt", "isr_stubs",
             "read_cr2", "read_cr3", "write_cr3", "invlpg", "rdmsr", "wrmsr", "cpuid", "memmap_count", "memmap_entry",
-            "hhdm_offset", "reserve", "len", "int3");
+            "hhdm_offset", "reserve", "len", "int3", "module_count", "module_entry");
 
     static final int[] ERROR_CODE_VECTORS = {8, 10, 11, 12, 13, 14, 17, 21, 29, 30};
 
@@ -121,6 +121,8 @@ public final class Compiler {
                 "red_mask_size u8", "red_mask_shift u8", "green_mask_size u8", "green_mask_shift u8", "blue_mask_size u8",
                 "blue_mask_shift u8");
         builtinLayout("MemmapEntry", "base u64", "length u64", "kind u64");
+        // a file Limine loaded for the kernel (a module): where it is, how big, and the path it came from
+        builtinLayout("BootFile", "revision u64", "address u64", "size u64", "path u64", "cmdline u64");
         // what an @interrupt function receives: the registers its stub saved, then what the CPU pushed
         builtinLayout("InterruptFrame", "r15 u64", "r14 u64", "r13 u64", "r12 u64", "r11 u64", "r10 u64", "r9 u64", "r8 u64",
                 "rbp u64", "rdi u64", "rsi u64", "rdx u64", "rcx u64", "rbx u64", "rax u64", "vector u64", "error_code u64",
@@ -1813,6 +1815,37 @@ public final class Compiler {
                 emit("mov rax, qword ptr [rax]");      // entries[i]
                 return Ty.ptrTo("MemmapEntry");
             }
+            case "module_count" -> { // how many files Limine loaded for the kernel (rbis build --module)
+                need(c, args, 0);
+                if (!target.equals("limine")) {
+                    emit("xor eax, eax");
+                    return Ty.INT;
+                }
+                String none = label("nomod");
+                emit("mov rax, limine_module_request");
+                emit("mov rax, qword ptr [rax + 40]");
+                emit("test rax, rax");
+                emit("jz " + none);
+                emit("mov rax, qword ptr [rax + 8]");
+                place(none);
+                return Ty.INT;
+            }
+            case "module_entry" -> { // the i-th of them: address, size, path
+                need(c, args, 1);
+                if (!target.equals("limine")) {
+                    emit("xor eax, eax");
+                    return Ty.ptrTo("BootFile");
+                }
+                expr(args.get(0));
+                emit("mov rcx, rax");
+                emit("mov rax, limine_module_request");
+                emit("mov rax, qword ptr [rax + 40]"); // the response
+                emit("mov rax, qword ptr [rax + 16]"); // its modules: an array of pointers
+                emit("shl rcx, 3");
+                emit("add rax, rcx");
+                emit("mov rax, qword ptr [rax]");      // modules[i]
+                return Ty.ptrTo("BootFile");
+            }
             case "hhdm_offset" -> { // where Limine maps all physical memory (add it to a physical address)
                 need(c, args, 0);
                 if (!target.equals("limine")) {
@@ -1915,7 +1948,7 @@ public final class Compiler {
         Map<String, Long> addresses = new HashMap<>();
         for (String d : data.keySet()) addresses.put(d, 0L);
         for (Global g : globals.values()) if (g.label() != null) addresses.put(g.label(), 0L);
-        for (String r : List.of("limine_fb_request", "limine_memmap_request", "limine_hhdm_request")) addresses.put(r, 0L);
+        for (String r : List.of("limine_fb_request", "limine_memmap_request", "limine_hhdm_request", "limine_module_request")) addresses.put(r, 0L);
         try {
             xyz.etworks.rbiscript.runtime.BareAsm.assemble(known.toString(), 0, addresses);
         } catch (RuntimeException e) {

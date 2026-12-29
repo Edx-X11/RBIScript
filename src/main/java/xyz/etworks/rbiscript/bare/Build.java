@@ -75,6 +75,7 @@ public final class Build {
             items.add(new Item("limine_fb_request", u64s(0xc7b1dd30df4c8b88L, 0x0a82e883a194f07bL, 0x9d5827dcd881dd75L, 0xa3148604f6fab11bL, 0, 0), 48, 8));
             items.add(new Item("limine_memmap_request", u64s(0xc7b1dd30df4c8b88L, 0x0a82e883a194f07bL, 0x67cf3d9d378a806fL, 0xe304acdfc50c3c62L, 0, 0), 48, 8));
             items.add(new Item("limine_hhdm_request", u64s(0xc7b1dd30df4c8b88L, 0x0a82e883a194f07bL, 0x48dcf1cb8ad2b852L, 0x63984e959a98244bL, 0, 0), 48, 8));
+            items.add(new Item("limine_module_request", u64s(0xc7b1dd30df4c8b88L, 0x0a82e883a194f07bL, 0x3e7e279702be32afL, 0xca1c4f3bd1280ceeL, 0, 0), 48, 8));
             items.add(new Item("limine_requests_end", u64s(0xadc0e0531bb10d03L, 0x9572709f31764c62L), 16, 8));
         }
         List<Item> zeros = new ArrayList<>();
@@ -201,6 +202,8 @@ public final class Build {
               --asm                         also write the assembly next to it (OUT.s)
               --run                         run it: linux programs directly, kernels in QEMU (needs --iso)
               --iso                         also make a bootable image (OUT.iso) with Limine, for UEFI and BIOS
+              --module FILE                 with --iso: put FILE on the image and have Limine load it into memory
+                                            for the kernel (module_count(), module_entry(i)); may be repeated
               --limine DIR                  where Limine's files are (default: $LIMINE_DIR or ./limine-binary)
               --sign KEY CERT               get the image ready for Secure Boot: pin the kernel and config by
                                             BLAKE2b hash, enrol the config in Limine and sign its EFI loader
@@ -210,6 +213,7 @@ public final class Build {
     public static int main(List<String> args) {
         String file = null, out = null, target = "limine", limineDir = null, key = null, cert = null;
         boolean writeAsm = false, iso = false, run = false, uefi = false;
+        List<String> modules = new ArrayList<>();
         for (int i = 0; i < args.size(); i++) {
             String a = args.get(i);
             switch (a) {
@@ -220,6 +224,7 @@ public final class Build {
                 case "--run" -> run = true;
                 case "--uefi" -> uefi = true;
                 case "--limine" -> limineDir = need(args, ++i, a);
+                case "--module" -> modules.add(need(args, ++i, a));
                 case "--sign" -> {
                     key = need(args, ++i, a);
                     cert = need(args, ++i, a);
@@ -248,6 +253,10 @@ public final class Build {
         }
         if (iso && !target.equals("limine")) {
             System.err.println("rbis build: --iso is for the limine target.");
+            return 2;
+        }
+        if (!modules.isEmpty() && !iso) {
+            System.err.println("rbis build: --module puts a file on the bootable image, so it needs --iso (or --sign).");
             return 2;
         }
         Path in = Path.of(file);
@@ -288,7 +297,7 @@ public final class Build {
             Path image = null;
             if (iso) {
                 image = Path.of(out.replaceFirst("\\.elf$", "") + ".iso");
-                Iso.make(o, image, limineDir, key, cert);
+                Iso.make(o, image, limineDir, key, cert, modules);
             }
             if (run) return target.equals("linux") ? exec(List.of(o.toAbsolutePath().toString())) : Iso.boot(image, uefi);
             return 0;
