@@ -189,6 +189,28 @@ the RBI Kernel's `pic.rbis` and `pit.rbis` show how.
 0 is usable RAM. `hhdm_offset()` is where Limine maps all physical memory, so `phys + hhdm_offset()` reaches any
 physical address. The RBI Kernel's `pmm.rbis` builds a page allocator from them.
 
+### Files from the boot disk (modules)
+
+A kernel can't read a disk until it has a driver for one, but Limine can: it loads extra files into memory next
+to the kernel. `rbis build --iso --module FILE` puts a file on the image (give `--module` once per file), and the
+kernel finds them with two built-ins:
+
+```rbis-bare
+@entry
+fn kmain() {
+    for i in 0..<module_count() {
+        let m = module_entry(i)                 // a BootFile: address, size, path
+        puts(m.path as *mut u8)                 // "/boot/FILE"
+        print(":", m.size, "bytes")
+    }
+    halt()
+}
+```
+
+`m.address` is where the file's bytes are; the memory is the kernel's to read for as long as it runs. Each module
+is pinned in `limine.conf` by its BLAKE2b hash, like the kernel, so with `--sign` a module changed after signing
+is refused. The RBI Kernel loads its programs this way, as one archive.
+
 ### Pointers and layouts
 
 ```rbis-bare
@@ -265,6 +287,7 @@ And these built-ins become single instructions:
 | `cli()`, `sti()`, `hlt()`, `pause()` | the same names |
 | `framebuffer()`, `font_glyphs()` | Limine's framebuffer, and the font's bitmaps |
 | `memmap_count()`, `memmap_entry(i)`, `hhdm_offset()` | Limine's memory map and its map of all physical memory |
+| `module_count()`, `module_entry(i)` | the files Limine loaded for the kernel (`--module`) |
 | `lidt(p)`, `lgdt(p)`, `invlpg(addr)` | load a descriptor table; drop one page from the TLB |
 | `read_cr2()`, `read_cr3()`, `write_cr3(v)` | the faulting address; the page tables in use |
 | `rdmsr(n)`, `wrmsr(n, v)` | model-specific registers, as 64-bit values |

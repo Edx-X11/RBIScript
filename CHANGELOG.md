@@ -5,6 +5,8 @@ Releases are numbered `<series>.<build>`; the series is `revision` in `pom.xml`.
 
 ## 0.14
 
+- **Kernels, files from the boot disk**: `rbis build --iso --module FILE` puts files on the image for Limine to
+  load, and `module_count()` and `module_entry(i)` find them. Each is pinned by hash, like the kernel.
 - **Kernels, for Ring 3**: `asm!` in `rbis build` knows `ltr`, `sysretq` and `swapgs`, and `.byte` writes any
   other instruction as its bytes. Checked against GNU as, byte for byte.
 - **`rbis fmt`**: lays files out the one RBIScript way (four spaces per level, closing brackets under their opening

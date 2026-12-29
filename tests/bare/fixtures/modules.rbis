@@ -1,0 +1,27 @@
+// Booted with two modules (rbis build --iso --module a.txt --module b.bin): Limine loads them into memory and
+// the kernel finds them with module_count() and module_entry(i).
+fn sum(p: *u8, n) {
+    var total = 0
+    for i in 0..<n { total += p[i] }
+    return total
+}
+
+@entry
+fn kmain() {
+    print("modules:", module_count())
+    for i in 0..<module_count() {
+        let m = module_entry(i)
+        puts("module ")
+        put_int(i)
+        puts(": ")
+        puts(m.path as *mut u8)
+        print(",", m.size, "bytes, sum", sum(m.address as *u8, m.size))
+    }
+    if module_count() > 0 {
+        let first = module_entry(0)
+        puts("the first one says: ")
+        puts(first.address as *mut u8)
+    }
+    print("All done. Halting.")
+    halt()
+}
